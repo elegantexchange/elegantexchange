@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, fmtMoney } from "@/lib/api";
-import { backLabelBlob, ensureLabelFonts, shareLabelFiles } from "@/lib/thermalLabel";
+import { backLabelBlob, ensureLabelFonts, printerLabelBlob, shareLabelFiles } from "@/lib/thermalLabel";
 import { Tag } from "lucide-react";
 
 /** Sample hangtags so founders can preview print without pulling live inventory. */
@@ -64,11 +64,12 @@ export default function TagPrint() {
       .finally(() => setLoading(false));
   }, [demo, ids]);
 
-  // Pre-render each label as an exact 2×3 PNG so the tap goes straight to the
-  // share sheet — Safari only allows sharing directly from a tap.
+  // Pre-render each label as an exact 3″ × 2″ PNG (the upright 2×3 design turned
+  // to fit the label stock) so the tap goes straight to the share sheet —
+  // Safari only allows sharing directly from a tap.
   const [labelFiles, setLabelFiles] = useState([]);
-  // Same drawing, centred (no printer nudge) — shown on screen so the preview
-  // matches what actually prints.
+  // Same drawing, upright and centred (no printer nudge) — shown on screen the
+  // way the label reads once it's on the hang tag.
   const [previews, setPreviews] = useState([]);
   useEffect(() => {
     let cancelled = false;
@@ -81,7 +82,7 @@ export default function TagPrint() {
         const { product, size } = labelCopy(it);
         const blob = await backLabelBlob(
           { size, product, price: fmtMoney(it.asking_price), itemId: it.item_id },
-          { nudge: false, scale: PREVIEW_SCALE }
+          { scale: PREVIEW_SCALE }
         );
         urls.push(URL.createObjectURL(blob));
       }
@@ -102,7 +103,7 @@ export default function TagPrint() {
       const files = await Promise.all(
         items.map(async (it) => {
           const { product, size } = labelCopy(it);
-          const blob = await backLabelBlob(
+          const blob = await printerLabelBlob(
             {
               size,
               product,

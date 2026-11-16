@@ -1,10 +1,13 @@
-/** 2″ × 3″ back label rendered as an exact-size image for the Munbyn RW403B.
- * The top inch is left blank; size, product, price, barcode and SKU sit in the
- * bottom 2″ square.
+/** Back label for the Munbyn RW403B on 3″ × 2″ label stock.
+ * The label is designed upright at 2″ × 3″: the top inch is left blank and
+ * size, product, price, barcode and SKU sit in the bottom 2″ square. The image
+ * sent to the printer is that design turned a quarter turn, so it is exactly
+ * 3″ wide × 2″ tall like the label on the roll. Stood upright on the hang tag
+ * it reads with the blank inch on top.
  *
  * Why an image: printing the web page from Safari sends a full page, which the
  * Munbyn app shrinks onto the label (tiny, blurry, rotated, spread over several
- * labels). A 406×609 PNG is the label at the printer's own 203 dpi, so the app
+ * labels). A 609×406 PNG is the label at the printer's own 203 dpi, so the app
  * prints it 1:1 — one image, one label.
  *
  * Thermal heads only print solid black dots, so text is bold sans-serif and the
@@ -23,9 +26,9 @@ const BLANK_TOP = LABEL_H_PX - LABEL_PX; // 203 dots = 1″
 const PAD = 26; // ~0.13in safe margin on every side
 const FONT = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
 
-/** Default printer alignment. The RW403B lands the image slightly left of the
- * label; 24 dots over-corrected (printed right), 0 printed left, so the default
- * sits between. Staff can fine-tune per device on the tag page (saved locally).
+/** Printer alignment, in dots on the turned 3″ × 2″ image as it feeds. The
+ * RW403B lands the image slightly left of the label; 24 dots over-corrected
+ * (printed right), 0 printed left, so the default sits between.
  * 203 dots = 1 inch. Positive = move right / down. */
 export const NUDGE_X = 12;
 export const NUDGE_Y = 0;
@@ -141,7 +144,7 @@ function drawBarcode(ctx, geo, top, height) {
 
 /** Snap anti-aliased greys to pure black/white — thermal prints dots, not greys. */
 function threshold(ctx) {
-  const img = ctx.getImageData(0, 0, LABEL_PX, LABEL_H_PX);
+  const img = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
   const d = img.data;
   for (let i = 0; i < d.length; i += 4) {
     const v = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114 < 150 ? 0 : 255;
@@ -151,16 +154,14 @@ function threshold(ctx) {
   ctx.putImageData(img, 0, 0);
 }
 
-/** `nudge: false` draws the label perfectly centred (for on-screen preview and
- * letter sheets); the Munbyn images are shifted by `nudgeX` to offset the printer. */
+/** The label upright at 2″ × 3″, as it reads on the hang tag (screen preview).
+ * scale 1 = 203 dpi, snapped to pure black/white. scale > 1 = a high-resolution,
+ * smooth-edged copy for the screen (same layout, just more pixels). */
 export function drawBackLabel(
   canvas,
   { size, product, price, itemId },
-  { nudge = true, nudgeX = NUDGE_X, nudgeY = NUDGE_Y, scale = 1 } = {}
+  { scale = 1, snap = scale === 1 } = {}
 ) {
-  // scale 1 = the exact 203 dpi printer image, snapped to pure black/white.
-  // scale > 1 = a high-resolution, smooth-edged copy for the screen preview and
-  // letter sheets (same layout, just more pixels — no black/white snapping).
   canvas.width = LABEL_PX * scale;
   canvas.height = LABEL_H_PX * scale;
   const ctx = canvas.getContext("2d");
@@ -169,7 +170,6 @@ export function drawBackLabel(
   ctx.fillStyle = "#000";
   ctx.save();
   ctx.scale(scale, scale);
-  if (nudge) ctx.translate(nudgeX, nudgeY);
 
   // Stack, top to bottom (offsets from the first row's centre line):
   // three rows 50 dots apart with a rule between each, then the barcode and SKU.
@@ -200,15 +200,43 @@ export function drawBackLabel(
   spacedText(ctx, String(itemId), LABEL_PX / 2, barTop + BAR_HEIGHT + idGap, 2.5, "center");
   ctx.restore();
 
-  if (scale === 1) threshold(ctx);
+  if (snap) threshold(ctx);
   return canvas;
 }
 
-export function backLabelBlob(fields, options) {
-  const canvas = drawBackLabel(document.createElement("canvas"), fields, options);
+/** The image the Munbyn prints: the upright label turned a quarter turn
+ * (blank inch on the left as it feeds out) to fill a 3″ × 2″ label exactly,
+ * shifted by the printer alignment and snapped to pure black/white. */
+export function drawPrinterLabel(canvas, fields, { nudgeX = NUDGE_X, nudgeY = NUDGE_Y } = {}) {
+  const upright = drawBackLabel(document.createElement("canvas"), fields, { snap: false });
+  canvas.width = LABEL_H_PX;
+  canvas.height = LABEL_PX;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.translate(nudgeX, canvas.height + nudgeY);
+  ctx.rotate(-Math.PI / 2);
+  ctx.drawImage(upright, 0, 0);
+  ctx.restore();
+  threshold(ctx);
+  return canvas;
+}
+
+function toPng(canvas) {
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob failed"))), "image/png")
   );
+}
+
+/** Upright 2″ × 3″ label image for the screen preview. */
+export function backLabelBlob(fields, options) {
+  return toPng(drawBackLabel(document.createElement("canvas"), fields, options));
+}
+
+/** Turned 3″ × 2″ label image to send to the Munbyn app. */
+export function printerLabelBlob(fields, options) {
+  return toPng(drawPrinterLabel(document.createElement("canvas"), fields, options));
 }
 
 /** Hand the label images to the iPad share sheet (pick the Munbyn app). Falls back to downloads. */
