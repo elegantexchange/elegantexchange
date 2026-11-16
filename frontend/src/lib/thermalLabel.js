@@ -1,8 +1,10 @@
-/** 2″ × 2″ back label rendered as an exact-size image for the Munbyn RW403B.
+/** 2″ × 3″ back label rendered as an exact-size image for the Munbyn RW403B.
+ * The top inch is left blank; size, product, price, barcode and SKU sit in the
+ * bottom 2″ square.
  *
  * Why an image: printing the web page from Safari sends a full page, which the
  * Munbyn app shrinks onto the label (tiny, blurry, rotated, spread over several
- * labels). A 406×406 PNG is the label at the printer's own 203 dpi, so the app
+ * labels). A 406×609 PNG is the label at the printer's own 203 dpi, so the app
  * prints it 1:1 — one image, one label.
  *
  * Thermal heads only print solid black dots, so text is bold sans-serif and the
@@ -12,7 +14,11 @@ import { code128Layout } from "@/lib/code128";
 
 export const LABEL_DPI = 203;
 export const LABEL_IN = 2;
-export const LABEL_PX = Math.round(LABEL_DPI * LABEL_IN); // 406
+export const LABEL_PX = Math.round(LABEL_DPI * LABEL_IN); // 406 wide
+/** Label height: 3″, with the first inch left blank above the printed block. */
+export const LABEL_H_IN = 3;
+export const LABEL_H_PX = Math.round(LABEL_DPI * LABEL_H_IN); // 609
+const BLANK_TOP = LABEL_H_PX - LABEL_PX; // 203 dots = 1″
 
 const PAD = 26; // ~0.13in safe margin on every side
 const FONT = '"Montserrat", "Helvetica Neue", Arial, sans-serif';
@@ -135,7 +141,7 @@ function drawBarcode(ctx, geo, top, height) {
 
 /** Snap anti-aliased greys to pure black/white — thermal prints dots, not greys. */
 function threshold(ctx) {
-  const img = ctx.getImageData(0, 0, LABEL_PX, LABEL_PX);
+  const img = ctx.getImageData(0, 0, LABEL_PX, LABEL_H_PX);
   const d = img.data;
   for (let i = 0; i < d.length; i += 4) {
     const v = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114 < 150 ? 0 : 255;
@@ -156,7 +162,7 @@ export function drawBackLabel(
   // scale > 1 = a high-resolution, smooth-edged copy for the screen preview and
   // letter sheets (same layout, just more pixels — no black/white snapping).
   canvas.width = LABEL_PX * scale;
-  canvas.height = LABEL_PX * scale;
+  canvas.height = LABEL_H_PX * scale;
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -172,8 +178,8 @@ export function drawBackLabel(
   const idGap = 10; // bottom of bars → SKU
   const top = -SIZE_PX / 2; // first row's text starts half a line above its centre
   const bottom = ROW_GAP * 2 + barGap + BAR_HEIGHT + idGap + ID_PX;
-  // Centre the whole stack vertically on the label.
-  const y0 = Math.round((LABEL_PX - (bottom - top)) / 2 - top);
+  // Centre the whole stack in the bottom 2″ square, below the 1″ blank top.
+  const y0 = BLANK_TOP + Math.round((LABEL_PX - (bottom - top)) / 2 - top);
 
   // Rows span exactly the width of the barcode bars.
   const geo = barcodeGeometry(itemId);

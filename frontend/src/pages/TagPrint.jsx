@@ -64,7 +64,7 @@ export default function TagPrint() {
       .finally(() => setLoading(false));
   }, [demo, ids]);
 
-  // Pre-render each label as an exact 2×2 PNG so the tap goes straight to the
+  // Pre-render each label as an exact 2×3 PNG so the tap goes straight to the
   // share sheet — Safari only allows sharing directly from a tap.
   const [labelFiles, setLabelFiles] = useState([]);
   // Same drawing, centred (no printer nudge) — shown on screen so the preview
@@ -145,7 +145,7 @@ export default function TagPrint() {
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6 no-print">
           <div>
             <div className="text-[10px] tracking-[0.22em] uppercase text-[var(--ee-magenta)] font-semibold">
-              Back labels · 2″ × 2″
+              Back labels · 2″ × 3″
             </div>
             <h1 className="ee-page-title text-2xl mt-1">
               {loading
@@ -153,7 +153,7 @@ export default function TagPrint() {
                 : `${items.length} label${items.length === 1 ? "" : "s"} ready`}
             </h1>
             <p className="text-sm text-neutral-600 font-light mt-1 max-w-xl">
-              Each label prints at 2×2 inches. Stick it on the back of the hang tag.
+              Each label prints at 2×3 inches, with the top inch left blank. Stick it on the back of the hang tag.
               {demo ? " Showing sample pieces." : null}
             </p>
           </div>
