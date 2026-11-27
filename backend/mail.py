@@ -22,6 +22,17 @@ def _frontend_url() -> str:
     return (os.environ.get("FRONTEND_URL") or "http://localhost:3000").rstrip("/")
 
 
+def _footer_html(reason: str) -> str:
+    """Shared email footer: shop name, address, and why the reader got the email."""
+    return f"""          <tr>
+            <td style="padding:20px 28px 26px;border-top:1px solid #eee;font-family:Helvetica,Arial,sans-serif;">
+              <div style="font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:{MAGENTA};font-weight:700;">{STORE_NAME}</div>
+              <div style="font-size:12px;color:#777;margin-top:4px;">Boutique consignment · 38 Central Sq., Bridgewater, MA</div>
+              <div style="font-size:11px;color:#aaa;margin-top:12px;line-height:1.5;">{escape(reason)}</div>
+            </td>
+          </tr>"""
+
+
 def _role_blurb(role: str) -> str:
     r = (role or "retail").lower()
     if r == "admin":
@@ -87,7 +98,11 @@ What this app is for
 """
 
     html = f"""<!DOCTYPE html>
-<html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+</head>
 <body style="margin:0;padding:0;background:#f0f0f0;font-family:Georgia,'Times New Roman',serif;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f0f0f0;padding:32px 16px;">
     <tr>
@@ -132,11 +147,7 @@ What this app is for
               <p style="margin:0;color:#444;">{blurb}</p>
             </td>
           </tr>
-          <tr>
-            <td style="padding:16px 28px 24px;border-top:1px solid #eee;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#999;">
-              {STORE_NAME} · 38 Central Sq., Bridgewater, MA
-            </td>
-          </tr>
+{_footer_html("You're getting this because an admin added you to the team.")}
         </table>
       </td>
     </tr>
@@ -214,7 +225,11 @@ def build_new_appointment_email(appt: dict) -> tuple[str, str, str]:
                 </tr>"""
 
     html = f"""<!DOCTYPE html>
-<html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+</head>
 <body style="margin:0;padding:0;background:#f0f0f0;font-family:Georgia,'Times New Roman',serif;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f0f0f0;padding:32px 16px;">
     <tr>
@@ -239,11 +254,7 @@ def build_new_appointment_email(appt: dict) -> tuple[str, str, str]:
               </p>
             </td>
           </tr>
-          <tr>
-            <td style="padding:16px 28px 24px;border-top:1px solid #eee;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#999;">
-              {STORE_NAME} · 38 Central Sq., Bridgewater, MA
-            </td>
-          </tr>
+{_footer_html("You're getting this because your email is listed for appointment notices in Settings → Shop.")}
         </table>
       </td>
     </tr>

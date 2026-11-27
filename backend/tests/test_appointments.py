@@ -206,3 +206,25 @@ def test_emails_go_to_owner_and_boutique_once_each(monkeypatch):
     assert notify_recipients({"owner_email": "owner@example.com"}) == ["owner@example.com", "shop@example.com"]
     assert notify_recipients({"owner_email": "shop@example.com"}) == ["shop@example.com"]
     assert notify_recipients({"owner_email": "", "boutique_email": ""}) == []
+
+
+def test_emails_declare_utf8_so_dashes_and_dots_show_correctly():
+    from mail import build_invite_email, build_new_appointment_email
+
+    appt = {"id": "a1", **validate(form(), now=NOW)}
+    _s, _t, html = build_new_appointment_email(appt)
+    assert '<meta charset="utf-8" />' in html
+    _s, _t, invite = build_invite_email(name="Ana", email="ana@example.com", password="x", role="retail")
+    assert '<meta charset="utf-8" />' in invite
+
+
+def test_both_emails_use_the_brand_footer_with_their_own_reason():
+    from mail import build_invite_email, build_new_appointment_email
+
+    appt = {"id": "a1", **validate(form(), now=NOW)}
+    _s, _t, html = build_new_appointment_email(appt)
+    _s, _t, invite = build_invite_email(name="Ana", email="ana@example.com", password="x", role="retail")
+    for page in (html, invite):
+        assert "Boutique consignment · 38 Central Sq., Bridgewater, MA" in page
+    assert "listed for appointment notices in Settings → Shop" in html
+    assert "an admin added you to the team" in invite
