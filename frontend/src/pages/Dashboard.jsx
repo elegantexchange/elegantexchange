@@ -18,6 +18,9 @@ import {
   RotateCcw,
   Check,
   ExternalLink,
+  CalendarClock,
+  CalendarPlus,
+  MessageSquare,
 } from "lucide-react";
 import {
   LineChart,
@@ -40,6 +43,8 @@ import {
 } from "@/components/ResponsiveModal";
 import { toast } from "sonner";
 import IntakeDialog from "@/components/IntakeDialog";
+import { localDateToIso } from "@/lib/consignorForm";
+import { fmtClock, fmtLength, purposeStyle, smsHref } from "@/lib/appointments";
 
 const ease = [0.22, 1, 0.36, 1];
 const panel =
@@ -73,6 +78,7 @@ export default function Dashboard() {
   const [houseIntakeOpen, setHouseIntakeOpen] = useState(false);
   const [attentionKind, setAttentionKind] = useState(null);
   const [activityExpanded, setActivityExpanded] = useState(false);
+  const [todayAppts, setTodayAppts] = useState(null);
   const nav = useNavigate();
 
   const unpaidBalances = useMemo(() => {
@@ -99,6 +105,19 @@ export default function Dashboard() {
     }, 60000);
     return () => clearInterval(id);
   }, [period]);
+
+  // Today's appointments: earlier ones come from "past", the rest from "upcoming"
+  useEffect(() => {
+    const today = localDateToIso(new Date());
+    Promise.all([
+      api.get("/appointments", { params: { view: "past" } }).catch(() => ({ data: [] })),
+      api.get("/appointments", { params: { view: "upcoming" } }).catch(() => ({ data: [] })),
+    ]).then(([past, upcoming]) => {
+      const done = (past.data || []).filter((a) => a.date === today).map((a) => ({ ...a, done: true }));
+      const next = (upcoming.data || []).filter((a) => a.date === today);
+      setTodayAppts([...done, ...next].sort((a, b) => a.time.localeCompare(b.time)));
+    });
+  }, []);
 
   useEffect(() => {
     api
@@ -299,6 +318,12 @@ export default function Dashboard() {
           );
         })}
       </div>
+
+      <TodayAppointments
+        rows={todayAppts}
+        onOpenAgenda={() => nav("/appointments")}
+        onStartDropOff={() => setDropOffOpen(true)}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
         {/* Trend chart — frame sized to chart, not stretched by activity */}
@@ -1305,5 +1330,99 @@ function AttentionCards({
         );
       })}
     </ul>
+  );
+}
+
+function TodayAppointments({ rows, onOpenAgenda, onStartDropOff }) {
+  if (rows === null) return null;
+  const left = rows.filter((a) => !a.done).length;
+  return (
+    <motion.section
+      data-testid="today-appointments"
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.2, duration: 0.6, ease }}
+      className={`${panel} overflow-hidden min-w-0`}
+    >
+      <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[var(--ee-sidebar-border)]">
+        <h2 className="ee-section-header text-base">
+          Today's appointments
+          {rows.length ? (
+            <span className="ml-2 text-[10px] tracking-[0.18em] uppercase text-neutral-400">
+              {left ? `${left} to go` : "All done"}
+            </span>
+          ) : null}
+        </h2>
+        <button
+          type="button"
+          onClick={onOpenAgenda}
+          data-testid="today-appointments-agenda"
+          className="text-[12px] font-semibold text-[var(--ee-magenta)] hover:underline shrink-0"
+        >
+          Agenda
+        </button>
+      </div>
+      {rows.length === 0 ? (
+        <div className="px-4 py-5 flex flex-wrap items-center justify-between gap-3 text-[13px] text-neutral-500">
+          <span>No appointments today. Walk-ins welcome.</span>
+          <button
+            type="button"
+            onClick={onOpenAgenda}
+            className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ee-magenta)] hover:underline"
+          >
+            <CalendarPlus size={13} /> Book one
+          </button>
+        </div>
+      ) : (
+        <ul className="divide-y divide-[var(--ee-sidebar-border)] md:grid md:grid-cols-2 md:divide-y-0 md:gap-px md:bg-[var(--ee-sidebar-border)]">
+          {rows.map((a) => {
+            const p = purposeStyle(a);
+            const sms = smsHref(a.phone);
+            return (
+              <li
+                key={a.id}
+                data-testid={`today-appointment-${a.id}`}
+                className={`flex items-center gap-3 px-4 py-3 bg-[var(--ee-panel)] min-w-0 ${a.done ? "opacity-55" : ""}`}
+              >
+                <div className="w-[4.5rem] shrink-0">
+                  <div className="text-[13px] font-semibold tabular-nums">{fmtClock(a.time)}</div>
+                  <div className="text-[11px] text-neutral-400">{fmtLength(a.duration_min)}</div>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13.5px] font-semibold truncate">{a.client_name}</div>
+                  <div className="text-[12px] text-neutral-500 flex items-center gap-1.5 min-w-0">
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${p.dot}`} />
+                    <span className="truncate">{p.short}</span>
+                  </div>
+                </div>
+                {a.done ? (
+                  <span className="text-[10px] uppercase tracking-[0.12em] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 shrink-0">
+                    Done
+                  </span>
+                ) : a.purpose === "drop_off" ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={onStartDropOff}
+                    className="ee-btn-label rounded-[8px] border-[var(--ee-sidebar-border)] h-8 px-2.5 shrink-0"
+                  >
+                    <CalendarClock size={13} className="mr-1" />
+                    <span className="sm:hidden">Start</span>
+                    <span className="hidden sm:inline">Start drop-off</span>
+                  </Button>
+                ) : sms ? (
+                  <a
+                    href={sms}
+                    className="inline-flex items-center gap-1 h-8 px-2.5 rounded-[8px] border border-[var(--ee-sidebar-border)] text-[11px] font-semibold uppercase tracking-[0.1em] text-neutral-700 hover:text-[var(--ee-magenta)] shrink-0"
+                  >
+                    <MessageSquare size={13} /> Text
+                  </a>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </motion.section>
   );
 }
