@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Brand tokens — The Elegant Exchange (Notion-inspired shell) */
+/* Brand tokens — Elegant Exchange (Notion-inspired shell) */
 :root {
     --ee-bg: #f0f0f0;
     --ee-ink: #1a1a1a;

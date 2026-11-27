@@ -112,7 +112,7 @@ function ThermalHangTag({ item }) {
     >
       <div className="ee-thermal-hole" aria-hidden />
 
-      <div className="ee-thermal-brand">THE ELEGANT EXCHANGE</div>
+      <div className="ee-thermal-brand">ELEGANT EXCHANGE</div>
 
       <div className="ee-thermal-rule" />
 

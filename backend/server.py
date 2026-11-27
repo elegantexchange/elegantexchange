@@ -1,4 +1,4 @@
-"""The Elegant Exchange · FastAPI server."""
+"""Elegant Exchange · FastAPI server."""
 from dotenv import load_dotenv
 from pathlib import Path
 
@@ -199,7 +199,7 @@ async def lifespan(app: FastAPI):
 # Application
 # ---------------------------------------------------------------------------
 
-app = FastAPI(title="The Elegant Exchange", lifespan=lifespan)
+app = FastAPI(title="Elegant Exchange", lifespan=lifespan)
 
 _cors = _cors_origins()
 logger.info("CORS allow_origins: %s", _cors)
@@ -272,7 +272,7 @@ async def health():
 @app.get("/api")
 async def root():
     return {
-        "app": "The Elegant Exchange",
+        "app": "Elegant Exchange",
         "ok": True,
         "db": bool(getattr(app.state, "db_ready", False)),
     }

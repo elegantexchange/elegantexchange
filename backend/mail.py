@@ -11,7 +11,7 @@ import httpx
 
 logger = logging.getLogger("elegant_exchange.mail")
 
-STORE_NAME = "The Elegant Exchange"
+STORE_NAME = "Elegant Exchange"
 MAGENTA = "#8B1F6B"
 INK = "#1a1a1a"
 

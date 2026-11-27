@@ -1,4 +1,4 @@
-"""Pydantic models for The Elegant Exchange - Back of Haus."""
+"""Pydantic models for Elegant Exchange - Back of Haus."""
 from datetime import datetime, timezone, timedelta, date
 from typing import Optional, List, Literal
 from pydantic import BaseModel, Field, EmailStr, ConfigDict

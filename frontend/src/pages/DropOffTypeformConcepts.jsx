@@ -31,7 +31,7 @@ const PREVIEW_STEPS = ["welcome", "name", "agreement"];
 const DEMO = {
   name: "Maya Chen",
   agreement:
-    "CONSIGNMENT AGREEMENT\n\nBetween The Elegant Exchange and Maya Chen.\n\n1. CONSIGNMENT PERIOD. Items remain for sale for sixty (60) days…\n\n2. COMMISSION SPLIT. Consignor receives 50% of the sale price.\n\n3. PRICING. Final pricing is agreed at intake.",
+    "CONSIGNMENT AGREEMENT\n\nBetween Elegant Exchange and Maya Chen.\n\n1. CONSIGNMENT PERIOD. Items remain for sale for sixty (60) days…\n\n2. COMMISSION SPLIT. Consignor receives 50% of the sale price.\n\n3. PRICING. Final pricing is agreed at intake.",
 };
 
 export default function DropOffTypeformConcepts() {

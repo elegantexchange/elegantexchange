@@ -113,7 +113,7 @@ def render_agreement_pdf(consignor: dict) -> bytes:
 
     flow = []
     # Header
-    flow.append(Paragraph("THE ELEGANT EXCHANGE", eyebrow))
+    flow.append(Paragraph("ELEGANT EXCHANGE", eyebrow))
     flow.append(Paragraph("Consignment Agreement", title))
     flow.append(
         Paragraph(
@@ -198,7 +198,7 @@ def render_agreement_pdf(consignor: dict) -> bytes:
     flow.append(Spacer(1, 18))
     flow.append(
         Paragraph(
-            f"Witnessed and recorded by The Elegant Exchange · "
+            f"Witnessed and recorded by Elegant Exchange · "
             f"{agreement.get('signed_by_staff', '—')}",
             ParagraphStyle(
                 "footer",

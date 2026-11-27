@@ -23,7 +23,7 @@ def fake_resend(monkeypatch, response):
 def test_resend_sends_html_and_text_from_the_shop_address(monkeypatch):
     clear_mail_env(monkeypatch)
     monkeypatch.setenv("RESEND_API_KEY", "re_test")
-    monkeypatch.setenv("EMAIL_FROM", "The Elegant Exchange <shop@example.com>")
+    monkeypatch.setenv("EMAIL_FROM", "Elegant Exchange <shop@example.com>")
     monkeypatch.setenv("SMTP_HOST", "smtp.example.com")  # ignored when Resend is set
     sent = fake_resend(monkeypatch, httpx.Response(200, json={"id": "email_1"}))
 
@@ -33,7 +33,7 @@ def test_resend_sends_html_and_text_from_the_shop_address(monkeypatch):
     assert sent[0]["url"] == "https://api.resend.com/emails"
     assert sent[0]["headers"]["Authorization"] == "Bearer re_test"
     assert sent[0]["json"] == {
-        "from": "The Elegant Exchange <shop@example.com>",
+        "from": "Elegant Exchange <shop@example.com>",
         "to": ["owner@example.com"],
         "subject": "New appointment",
         "html": "<p>h</p>",

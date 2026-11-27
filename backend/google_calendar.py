@@ -167,7 +167,7 @@ def event_body(appt: dict, owner_email: str = "", account_email: str = "") -> di
     if appt.get("notes"):
         lines.append(f"Notes: {appt['notes']}")
     if appt.get("booked_by"):
-        lines.append(f"Booked by {appt['booked_by']} in The Elegant Exchange")
+        lines.append(f"Booked by {appt['booked_by']} in Elegant Exchange")
     body = {
         "summary": f"{purpose} · {appt.get('client_name', '')}",
         "description": "\n".join(lines),

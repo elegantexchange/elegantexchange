@@ -3,7 +3,7 @@ export const LOGO_URL = "/logo.png";
 export const WORDMARK_URL = "/logo-wordmark.png";
 
 export const STORE = {
-  name: "The Elegant Exchange",
+  name: "Elegant Exchange",
   tagline: "Boutique Consignment",
   address: "38 Central Sq., Bridgewater, MA 02324",
 };

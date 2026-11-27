@@ -1,4 +1,4 @@
-"""Seed demo data for The Elegant Exchange."""
+"""Seed demo data for Elegant Exchange."""
 import os
 import random
 import uuid
@@ -18,7 +18,7 @@ async def seed_admin(db) -> None:
     admin_password = os.environ.get("ADMIN_PASSWORD", "ElegantExchange2026!")
     admin_name = os.environ.get("ADMIN_NAME", "Youseline")
     now = datetime.now(timezone.utc).isoformat()
-    placeholder_names = {"", "owner", "admin", "boutique", "the elegant exchange"}
+    placeholder_names = {"", "owner", "admin", "boutique", "the elegant exchange", "elegant exchange"}
 
     existing = await db.users.find_one({"email": admin_email})
     if not existing:
