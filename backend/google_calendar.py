@@ -162,6 +162,8 @@ def event_body(appt: dict, owner_email: str = "", account_email: str = "") -> di
         f"Phone: {appt.get('phone_display') or appt.get('phone', '')}",
         f"Purpose: {purpose}",
     ]
+    if appt.get("consignor_id"):
+        lines.append(f"Consignor: {appt['consignor_id']}")
     if appt.get("notes"):
         lines.append(f"Notes: {appt['notes']}")
     if appt.get("booked_by"):

@@ -4,7 +4,17 @@ from datetime import datetime, timezone
 import pytest
 
 import google_calendar as gc
-from routes.appointments import AppointmentIn, appointment_times, format_phone, validate
+import asyncio
+
+from fastapi import HTTPException
+
+from routes.appointments import (
+    AppointmentIn,
+    _check_consignor,
+    appointment_times,
+    format_phone,
+    validate,
+)
 
 NOW = datetime(2026, 11, 27, 15, 0, tzinfo=timezone.utc)  # 10:00 AM in New York
 
@@ -228,3 +238,40 @@ def test_both_emails_use_the_brand_footer_with_their_own_reason():
         assert "Boutique consignment · 38 Central Sq., Bridgewater, MA" in page
     assert "listed for appointment notices in Settings → Shop" in html
     assert "an admin added you to the team" in invite
+
+
+def test_consignor_link_is_optional_and_trimmed():
+    assert validate(form(), now=NOW)["consignor_id"] == ""
+    assert validate(form(consignor_id=" 2004 "), now=NOW)["consignor_id"] == "2004"
+
+
+class _Consignors:
+    def __init__(self, ids):
+        self.ids = set(ids)
+
+    async def find_one(self, query, _projection=None):
+        cid = query.get("consignor_id")
+        return {"consignor_id": cid} if cid in self.ids else None
+
+
+class _Db:
+    def __init__(self, ids):
+        self.consignors = _Consignors(ids)
+
+
+def test_only_real_consignors_can_be_linked():
+    db = _Db({"2004"})
+    assert asyncio.run(_check_consignor(db, "2004")) == "2004"
+    assert asyncio.run(_check_consignor(db, "  ")) == ""
+    with pytest.raises(HTTPException) as missing:
+        asyncio.run(_check_consignor(db, "9999"))
+    assert "9999" in missing.value.detail
+    with pytest.raises(HTTPException):
+        asyncio.run(_check_consignor(db, "HOUSE"))
+
+
+def test_linked_consignor_shows_on_the_calendar_event():
+    appt = {"id": "a1", **validate(form(consignor_id="2004"), now=NOW)}
+    assert "Consignor: 2004" in gc.event_body(appt)["description"]
+    plain = {"id": "a2", **validate(form(), now=NOW)}
+    assert "Consignor:" not in gc.event_body(plain)["description"]

@@ -18,6 +18,7 @@ from floor_operator import SHARED_SHOP_EMAIL
 from mail import build_new_appointment_email, send_email
 from boutique_settings import SHOP_TZ
 from floor_operator import operator_from_request
+from house_stock import is_house_consignor_id
 
 router = APIRouter(prefix="/api/appointments", tags=["appointments"])
 
@@ -42,6 +43,12 @@ class AppointmentIn(BaseModel):
     time: str  # HH:MM, 24-hour, shop time
     duration_min: int = 30
     notes: str = Field("", max_length=2000)
+    # Optional link to an existing consignor (their ID, e.g. "2004").
+    consignor_id: str = Field("", max_length=40)
+
+
+class ConsignorLinkIn(BaseModel):
+    consignor_id: str = Field("", max_length=40)
 
 
 class CancelIn(BaseModel):
@@ -125,7 +132,21 @@ def validate(body: AppointmentIn, *, now: datetime | None = None) -> dict:
         "starts_utc": start.astimezone(timezone.utc).isoformat(),
         "ends_utc": end.astimezone(timezone.utc).isoformat(),
         "notes": (body.notes or "").strip(),
+        "consignor_id": (body.consignor_id or "").strip(),
     }
+
+
+async def _check_consignor(db, consignor_id: str) -> str:
+    """Return the ID when it names a real consignor ("" stays ""), else raise a 400."""
+    cid = (consignor_id or "").strip()
+    if not cid:
+        return ""
+    if is_house_consignor_id(cid):
+        raise HTTPException(status_code=400, detail="House stock can't be linked to an appointment")
+    found = await db.consignors.find_one({"consignor_id": cid}, {"_id": 0, "consignor_id": 1})
+    if not found:
+        raise HTTPException(status_code=400, detail=f"No consignor with ID {cid}")
+    return found["consignor_id"]
 
 
 def _who(request: Request, user: dict) -> str:
@@ -369,6 +390,7 @@ async def create_appointment(
         fields = validate(body)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    fields["consignor_id"] = await _check_consignor(db, fields["consignor_id"])
     now = _now().isoformat()
     doc = {
         "id": str(uuid.uuid4()),
@@ -404,6 +426,7 @@ async def update_appointment(
         fields = validate(body)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    fields["consignor_id"] = await _check_consignor(db, fields["consignor_id"])
     now = _now().isoformat()
     moved = fields["starts_at"] != current.get("starts_at") or fields["ends_at"] != current.get("ends_at")
     entry = {
@@ -418,6 +441,30 @@ async def update_appointment(
     updated.update(await _sync_push(db, updated))
     await db.appointments.replace_one({"id": appointment_id}, updated)
     return updated
+
+
+@router.put("/{appointment_id}/consignor")
+async def link_consignor(
+    appointment_id: str,
+    body: ConsignorLinkIn,
+    request: Request,
+    user: dict = Depends(get_current_user),
+):
+    """Link (or unlink, with "") a consignor without touching the time or the calendar."""
+    db = request.app.state.db
+    current = await _get(db, appointment_id)
+    cid = await _check_consignor(db, body.consignor_id)
+    if cid == (current.get("consignor_id") or ""):
+        return current
+    now = _now().isoformat()
+    entry = {"action": "linked" if cid else "unlinked", "at": now, "by": _who(request, user)}
+    if cid:
+        entry["consignor_id"] = cid
+    await db.appointments.update_one(
+        {"id": appointment_id},
+        {"$set": {"consignor_id": cid, "updated_at": now}, "$push": {"history": entry}},
+    )
+    return {**current, "consignor_id": cid, "updated_at": now, "history": [*current.get("history", []), entry]}
 
 
 @router.post("/{appointment_id}/cancel")

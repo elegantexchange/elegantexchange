@@ -14,6 +14,7 @@ import {
   addMinutes,
   fmtClock,
   fmtLength,
+  initials,
   purposeStyle,
 } from "@/lib/appointments";
 import { Button } from "@/components/ui/button";
@@ -303,6 +304,7 @@ export default function Appointments() {
       <AppointmentDialog
         appointment={editing}
         options={options}
+        consignors={consignors}
         onClose={() => setEditing(null)}
         onSaved={(appt, isNew) => {
           setEditing(null);
@@ -315,6 +317,7 @@ export default function Appointments() {
       <AppointmentDrawer
         appt={rows.find((r) => r.id === openId) || null}
         consignors={consignors}
+        onLinked={(data) => setRows((list) => list.map((r) => (r.id === data.id ? data : r)))}
         view={view}
         calendarConnected={Boolean(calendar?.connected)}
         retrying={Boolean(openId) && retrying === openId}
@@ -337,9 +340,10 @@ export default function Appointments() {
       <DropOffStartDialog
         open={Boolean(dropOffFor)}
         presetSearch={
-          /^\d{3,}$/.test((dropOffFor?.notes || "").trim())
+          dropOffFor?.consignor_id ||
+          (/^\d{3,}$/.test((dropOffFor?.notes || "").trim())
             ? dropOffFor.notes.trim()
-            : dropOffFor?.client_name || ""
+            : dropOffFor?.client_name || "")
         }
         onClose={() => setDropOffFor(null)}
         onHouseItems={() => {
@@ -435,6 +439,12 @@ function AppointmentCard({ appt, selected, onOpen }) {
             <PhoneLink number={appt.phone} />
             <span className="text-neutral-300">·</span>
             <span>{fmtLength(appt.duration_min)}</span>
+            {appt.consignor_id ? (
+              <>
+                <span className="text-neutral-300">·</span>
+                <span>ID {appt.consignor_id}</span>
+              </>
+            ) : null}
           </div>
         </div>
         <ChevronRight size={16} className="mt-1 shrink-0 text-neutral-300" />
@@ -467,11 +477,22 @@ function matchConsignor(appt, consignors) {
   );
 }
 
+function linkedConsignor(appt, consignors) {
+  if (!appt?.consignor_id) return null;
+  return (
+    consignors.find((c) => String(c.consignor_id) === String(appt.consignor_id)) || {
+      consignor_id: appt.consignor_id,
+      full_name: `Consignor ${appt.consignor_id}`,
+    }
+  );
+}
+
 const detailLabel = "text-[10px] tracking-[0.16em] uppercase font-semibold text-neutral-400";
 
 function AppointmentDrawer({
   appt,
   consignors,
+  onLinked,
   view,
   calendarConnected,
   retrying,
@@ -488,7 +509,23 @@ function AppointmentDrawer({
   }, [appt]);
   const a = appt || shown;
   const mobile = useMediaQuery("(max-width: 767px)");
-  const match = useMemo(() => matchConsignor(a, consignors), [a, consignors]);
+  const linked = useMemo(() => linkedConsignor(a, consignors), [a, consignors]);
+  const guess = useMemo(() => (linked ? null : matchConsignor(a, consignors)), [linked, a, consignors]);
+  const match = linked || guess;
+  const [linking, setLinking] = useState(false);
+  const linkGuess = async () => {
+    if (!guess || !a) return;
+    setLinking(true);
+    try {
+      const { data } = await api.put(`/appointments/${a.id}/consignor`, { consignor_id: guess.consignor_id });
+      onLinked(data);
+      toast.success(`Linked to ${guess.full_name}`);
+    } catch (e) {
+      toast.error(formatApiError(e.response?.data?.detail) || e.message);
+    } finally {
+      setLinking(false);
+    }
+  };
   const [floor, setFloor] = useState(null); // null = loading/none, [] = no items
   useEffect(() => {
     setFloor(null);
@@ -600,11 +637,25 @@ function AppointmentDrawer({
                     </div>
                     <Link
                       to={`/consignors/${encodeURIComponent(match.consignor_id)}`}
-                      className="text-[12px] font-semibold text-[var(--ee-magenta)] hover:underline shrink-0"
+                      className="text-[12px] font-semibold text-[var(--ee-magenta)] hover:underline truncate"
                     >
                       {match.full_name} · {match.consignor_id}
                     </Link>
                   </div>
+                  {guess ? (
+                    <div className="mt-1 flex items-center justify-between gap-3 text-[11.5px] text-neutral-500">
+                      <span>Matched by {String(a.notes || "").trim() === String(guess.consignor_id) ? "the ID in the notes" : "phone number"}</span>
+                      <button
+                        type="button"
+                        onClick={linkGuess}
+                        disabled={linking}
+                        data-testid="appointment-link-consignor"
+                        className="font-semibold text-[var(--ee-magenta)] hover:underline disabled:opacity-60 shrink-0"
+                      >
+                        {linking ? "Linking…" : "Link to appointment"}
+                      </button>
+                    </div>
+                  ) : null}
                   {floor === null ? (
                     <div className="mt-2 text-[13px] text-neutral-400">Loading items…</div>
                   ) : floor.length === 0 ? (
@@ -726,6 +777,118 @@ function AppointmentDrawer({
   );
 }
 
+/** Optional link to an existing consignor: search, pick, or accept a suggested match. */
+function ConsignorPicker({ consignors, value, guess, onPick, onClear }) {
+  const [query, setQuery] = useState("");
+  const [focused, setFocused] = useState(false);
+  const linked = value ? consignors.find((c) => String(c.consignor_id) === String(value)) : null;
+
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const qd = q.replace(/\D/g, "");
+    return consignors
+      .filter((c) => !c.is_house)
+      .filter((c) => {
+        const hay = `${c.full_name || ""} ${c.consignor_id || ""} ${c.email || ""}`.toLowerCase();
+        return hay.includes(q) || (qd.length >= 3 && digits(c.phone).includes(qd));
+      })
+      .slice(0, 6);
+  }, [consignors, query]);
+
+  if (value) {
+    return (
+      <div>
+        <div className={fieldLabel}>Consignor</div>
+        <div
+          data-testid="appointment-consignor-linked"
+          className="mt-1 flex items-center gap-3 rounded-[10px] border border-[#e6c6dd] bg-[var(--ee-magenta-soft)]/50 px-3 py-2"
+        >
+          <div className="w-8 h-8 rounded-[8px] bg-white text-[var(--ee-magenta)] grid place-items-center text-[11px] font-bold shrink-0">
+            {initials(linked?.full_name || value)}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13.5px] font-semibold truncate">{linked?.full_name || "Consignor"}</div>
+            <div className="text-[11.5px] text-neutral-500">ID {value}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onClear();
+              setQuery("");
+            }}
+            className="text-[12px] font-medium text-neutral-500 hover:text-[var(--ee-ink)] shrink-0"
+          >
+            Change
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative">
+      <Label htmlFor="appt-consignor" className={fieldLabel}>
+        Existing consignor <span className="normal-case tracking-normal font-normal text-neutral-400">· optional</span>
+      </Label>
+      <Input
+        id="appt-consignor"
+        data-testid="appointment-consignor-search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setTimeout(() => setFocused(false), 150)}
+        placeholder="Search name, ID or phone"
+        autoComplete="off"
+        className="mt-1"
+      />
+      {focused && query.trim() ? (
+        <ul className="absolute z-20 left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-[10px] border border-[var(--ee-sidebar-border)] bg-white shadow-lg">
+          {results.length ? (
+            results.map((c) => (
+              <li key={c.consignor_id}>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onPick(c);
+                    setQuery("");
+                    setFocused(false);
+                  }}
+                  className="w-full text-left px-3 py-2.5 hover:bg-[var(--ee-magenta-soft)]/50 flex items-center gap-3"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13.5px] font-medium truncate">{c.full_name}</span>
+                    <span className="block text-[11.5px] text-neutral-500 truncate">
+                      {c.consignor_id}
+                      {c.phone ? ` · ${c.phone}` : ""}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))
+          ) : (
+            <li className="px-3 py-2.5 text-[13px] text-neutral-500">
+              No consignor found. Leave this empty for a new client.
+            </li>
+          )}
+        </ul>
+      ) : null}
+      {guess ? (
+        <button
+          type="button"
+          data-testid="appointment-consignor-suggest"
+          onClick={() => onPick(guess)}
+          className="mt-1.5 text-[12px] text-neutral-600 hover:text-[var(--ee-magenta)]"
+        >
+          Looks like <span className="font-semibold">{guess.full_name} · {guess.consignor_id}</span>.{" "}
+          <span className="font-semibold text-[var(--ee-magenta)]">Link</span>
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function emptyForm(options) {
   return {
     client_name: "",
@@ -736,10 +899,11 @@ function emptyForm(options) {
     time: "11:00",
     duration_min: options.default_duration || 30,
     notes: "",
+    consignor_id: "",
   };
 }
 
-function AppointmentDialog({ appointment, options, onClose, onSaved }) {
+function AppointmentDialog({ appointment, options, consignors, onClose, onSaved }) {
   const open = appointment != null;
   const isNew = open && !appointment.id;
   const [form, setForm] = useState(() => emptyForm(options));
@@ -759,6 +923,7 @@ function AppointmentDialog({ appointment, options, onClose, onSaved }) {
         time: appointment.time || "11:00",
         duration_min: appointment.duration_min || 30,
         notes: appointment.notes || "",
+        consignor_id: appointment.consignor_id || "",
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -808,6 +973,20 @@ function AppointmentDialog({ appointment, options, onClose, onSaved }) {
           </ResponsiveModalTitle>
         </ResponsiveModalHeader>
         <div className="space-y-3">
+          <ConsignorPicker
+            consignors={consignors}
+            value={form.consignor_id}
+            guess={form.consignor_id ? null : matchConsignor(form, consignors)}
+            onPick={(c) =>
+              setForm((f) => ({
+                ...f,
+                consignor_id: c.consignor_id,
+                client_name: c.full_name || f.client_name,
+                phone: c.phone ? phoneFieldValue(c.phone) : f.phone,
+              }))
+            }
+            onClear={() => set("consignor_id")("")}
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label htmlFor="appt-name" className={fieldLabel}>
