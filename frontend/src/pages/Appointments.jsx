@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { api, formatApiError } from "@/lib/api";
+import { api, fmtMoney, formatApiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { isAdmin } from "@/lib/auth";
 import { formatPhoneInput, localDateToIso, phoneFieldValue } from "@/lib/consignorForm";
 import DateField from "@/components/DateField";
 import PhoneLink from "@/components/PhoneLink";
 import IntakeDialog from "@/components/IntakeDialog";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { DropOffStartDialog } from "@/pages/Dashboard";
 import {
   addMinutes,
@@ -25,6 +26,7 @@ import {
   ResponsiveModalFooter,
   ResponsiveModalHeader,
   ResponsiveModalTitle,
+  useMediaQuery,
 } from "@/components/ResponsiveModal";
 import {
   Select,
@@ -51,6 +53,7 @@ import {
   ChevronRight,
   PackagePlus,
   RefreshCw,
+  X,
 } from "lucide-react";
 
 const ease = [0.22, 1, 0.36, 1];
@@ -141,6 +144,7 @@ export default function Appointments() {
   const [openId, setOpenId] = useState(null);
   const [dropOffFor, setDropOffFor] = useState(null);
   const [houseIntakeOpen, setHouseIntakeOpen] = useState(false);
+  const [consignors, setConsignors] = useState([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -161,6 +165,7 @@ export default function Appointments() {
   useEffect(() => {
     api.get("/appointments/options").then((r) => setOptions(r.data)).catch(() => {});
     api.get("/appointments/calendar/status").then((r) => setCalendar(r.data)).catch(() => {});
+    api.get("/consignors").then((r) => setConsignors(r.data || [])).catch(() => {});
   }, []);
 
   const groups = useMemo(() => groupByDay(rows), [rows]);
@@ -285,15 +290,8 @@ export default function Appointments() {
                   <AppointmentCard
                     key={a.id}
                     appt={a}
-                    view={view}
-                    calendarConnected={Boolean(calendar?.connected)}
-                    retrying={retrying === a.id}
-                    open={openId === a.id}
-                    onToggle={() => setOpenId((id) => (id === a.id ? null : a.id))}
-                    onStartDropOff={() => setDropOffFor(a)}
-                    onReschedule={() => setEditing(a)}
-                    onCancel={() => setCancelling(a)}
-                    onRetry={() => retry(a)}
+                    selected={openId === a.id}
+                    onOpen={() => setOpenId(a.id)}
                   />
                 ))}
               </ul>
@@ -312,6 +310,28 @@ export default function Appointments() {
           if (view !== "upcoming") setView("upcoming");
           else load();
         }}
+      />
+
+      <AppointmentDrawer
+        appt={rows.find((r) => r.id === openId) || null}
+        consignors={consignors}
+        view={view}
+        calendarConnected={Boolean(calendar?.connected)}
+        retrying={Boolean(openId) && retrying === openId}
+        onClose={() => setOpenId(null)}
+        onStartDropOff={(a) => {
+          setOpenId(null);
+          setDropOffFor(a);
+        }}
+        onReschedule={(a) => {
+          setOpenId(null);
+          setEditing(a);
+        }}
+        onCancel={(a) => {
+          setOpenId(null);
+          setCancelling(a);
+        }}
+        onRetry={(a) => retry(a)}
       />
 
       <DropOffStartDialog
@@ -348,48 +368,48 @@ export default function Appointments() {
 }
 
 const textBtn =
-  "h-8 -mx-1 px-1 inline-flex items-center gap-1.5 rounded-[6px] text-[13px] font-medium whitespace-nowrap transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:bg-black/[0.04]";
+  "h-9 -mx-1 px-1 inline-flex items-center gap-1.5 rounded-[6px] text-[13px] font-medium whitespace-nowrap transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:bg-black/[0.04]";
 
-function AppointmentCard({
-  appt,
-  view,
-  calendarConnected,
-  retrying,
-  open,
-  onToggle,
-  onStartDropOff,
-  onReschedule,
-  onCancel,
-  onRetry,
-}) {
+function PurposeTag({ appt, full = false }) {
+  const purpose = purposeStyle(appt);
+  const long = appt.purpose === "other" ? purpose.short : appt.purpose_label;
+  return (
+    <span
+      className={`text-[10px] uppercase tracking-[0.12em] font-semibold px-1.5 py-0.5 rounded border ${purpose.tag}`}
+    >
+      {full ? (
+        long
+      ) : (
+        <>
+          <span className="sm:hidden">{purpose.short}</span>
+          <span className="hidden sm:inline">{long}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+function AppointmentCard({ appt, selected, onOpen }) {
   const end = addMinutes(appt.time, appt.duration_min);
   const cancelled = appt.status === "cancelled";
-  const canChange = view === "upcoming" && !cancelled;
   const rescheduled = (appt.history || []).some((h) => h.action === "rescheduled");
-  const purpose = purposeStyle(appt);
-  const cal = appt.calendar_status;
-  const detailsId = `appointment-details-${appt.id}`;
 
   return (
-    <li
-      className={`${panel} bg-white min-w-0 overflow-hidden transition-colors ${
-        open ? "border-[#e6c6dd]" : ""
-      }`}
-      data-testid={`appointment-${appt.id}`}
-    >
+    <li className="min-w-0" data-testid={`appointment-${appt.id}`}>
       <div
         role="button"
         tabIndex={0}
-        aria-expanded={open}
-        aria-controls={detailsId}
-        onClick={onToggle}
+        aria-haspopup="dialog"
+        onClick={onOpen}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            onToggle();
+            onOpen();
           }
         }}
-        className="flex items-start gap-3 sm:gap-4 px-3.5 sm:px-4 py-3.5 cursor-pointer select-none focus-visible:outline-none focus-visible:bg-[var(--ee-magenta-soft)]/40"
+        className={`${panel} bg-white flex items-start gap-3 sm:gap-4 px-3.5 sm:px-4 py-3.5 cursor-pointer select-none transition-colors hover:border-[var(--ee-magenta)]/30 focus-visible:outline-none focus-visible:border-[var(--ee-magenta)]/50 ${
+          selected ? "border-[#e6c6dd] bg-[#fdf9fb]" : ""
+        }`}
       >
         <div className="w-[4.75rem] shrink-0">
           <div
@@ -404,14 +424,7 @@ function AppointmentCard({
         <div className="min-w-0 flex-1">
           <div className="font-semibold text-[15px] leading-tight break-words">{appt.client_name}</div>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <span
-              className={`text-[10px] uppercase tracking-[0.12em] font-semibold px-1.5 py-0.5 rounded border ${purpose.tag}`}
-            >
-              <span className="sm:hidden">{purpose.short}</span>
-              <span className="hidden sm:inline">
-                {appt.purpose === "other" ? purpose.short : appt.purpose_label}
-              </span>
-            </span>
+            <PurposeTag appt={appt} />
             {rescheduled && !cancelled ? (
               <span className="text-[10px] uppercase tracking-[0.12em] font-semibold text-neutral-400">
                 Rescheduled
@@ -424,95 +437,292 @@ function AppointmentCard({
             <span>{fmtLength(appt.duration_min)}</span>
           </div>
         </div>
-        <ChevronRight
-          size={16}
-          className={`mt-1 shrink-0 text-neutral-300 transition-transform duration-200 ${open ? "rotate-90" : ""}`}
-        />
+        <ChevronRight size={16} className="mt-1 shrink-0 text-neutral-300" />
       </div>
-
-      {open ? (
-        <div
-          id={detailsId}
-          className="border-t border-[var(--ee-sidebar-border)] bg-[#fcfbfa] px-3.5 sm:px-4 py-3 space-y-2.5"
-        >
-          {appt.notes ? (
-            <div>
-              <div className="text-[10px] tracking-[0.16em] uppercase font-semibold text-neutral-400">
-                Notes
-              </div>
-              <p className="text-[13px] text-neutral-700 mt-1 break-words whitespace-pre-line">{appt.notes}</p>
-            </div>
-          ) : null}
-          {cancelled && appt.cancel_reason ? (
-            <p className="text-[12.5px] text-neutral-600 break-words">Cancelled: {appt.cancel_reason}</p>
-          ) : null}
-          <div className="text-[11.5px] text-neutral-500 flex flex-wrap items-center gap-x-3 gap-y-1">
-            {appt.booked_by ? <span>Booked by {appt.booked_by}</span> : null}
-            {cal === "synced" && !cancelled ? (
-              <span className="inline-flex items-center gap-1 text-neutral-400">
-                <CalendarCheck2 size={12} /> On Google Calendar
-              </span>
-            ) : null}
-            {cal === "failed" ? (
-              <span className="inline-flex items-center gap-1 text-amber-800">
-                <CalendarX2 size={12} /> {appt.calendar_error || "Google Calendar wasn't updated."}
-                <button
-                  type="button"
-                  onClick={onRetry}
-                  disabled={retrying}
-                  data-testid={`appointment-retry-${appt.id}`}
-                  className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 disabled:opacity-60"
-                >
-                  <RefreshCw size={11} className={retrying ? "animate-spin" : ""} /> Try again
-                </button>
-              </span>
-            ) : null}
-            {cal === "not_connected" && calendarConnected && !cancelled ? (
-              <button
-                type="button"
-                onClick={onRetry}
-                disabled={retrying}
-                data-testid={`appointment-retry-${appt.id}`}
-                className="inline-flex items-center gap-1 font-semibold text-[var(--ee-magenta)] hover:underline disabled:opacity-60"
-              >
-                <CalendarPlus size={12} /> Add to Google Calendar
-              </button>
-            ) : null}
-          </div>
-
-          {canChange ? (
-            <div className="flex flex-nowrap items-center gap-5 pt-1 border-t border-[var(--ee-sidebar-border)] -mx-3.5 sm:-mx-4 px-3.5 sm:px-4 !mt-3">
-              {appt.purpose === "drop_off" ? (
-                <button
-                  type="button"
-                  data-testid={`appointment-dropoff-${appt.id}`}
-                  onClick={onStartDropOff}
-                  className={`${textBtn} text-[var(--ee-magenta)] font-semibold hover:text-[#6f1655]`}
-                >
-                  <PackagePlus size={14} strokeWidth={1.75} className="shrink-0" /> Start drop-off
-                </button>
-              ) : null}
-              <button
-                type="button"
-                data-testid={`appointment-reschedule-${appt.id}`}
-                onClick={onReschedule}
-                className={`${textBtn} text-neutral-700 hover:text-[var(--ee-ink)]`}
-              >
-                <CalendarClock size={14} strokeWidth={1.75} className="shrink-0" /> Reschedule
-              </button>
-              <button
-                type="button"
-                data-testid={`appointment-cancel-${appt.id}`}
-                onClick={onCancel}
-                className={`${textBtn} ml-auto text-neutral-400 hover:text-[#9a3b3b]`}
-              >
-                Cancel
-              </button>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
     </li>
+  );
+}
+
+const digits = (s) => String(s || "").replace(/\D/g, "").slice(-10);
+
+/**
+ * Best guess at which consignor an appointment is for: an ID typed as the whole note
+ * ("2004"), otherwise a phone number that matches one on file.
+ */
+function matchConsignor(appt, consignors) {
+  if (!appt || !consignors.length) return null;
+  const note = String(appt.notes || "").trim();
+  if (/^\d{3,6}$/.test(note)) {
+    const byId = consignors.find((c) => String(c.consignor_id) === note);
+    if (byId) return byId;
+  }
+  const phone = digits(appt.phone);
+  if (phone.length !== 10 || /^0+$/.test(phone)) return null;
+  return (
+    consignors.find(
+      (c) =>
+        !c.is_house &&
+        (digits(c.phone) === phone || (c.phones || []).some((p) => digits(p.number) === phone))
+    ) || null
+  );
+}
+
+const detailLabel = "text-[10px] tracking-[0.16em] uppercase font-semibold text-neutral-400";
+
+function AppointmentDrawer({
+  appt,
+  consignors,
+  view,
+  calendarConnected,
+  retrying,
+  onClose,
+  onStartDropOff,
+  onReschedule,
+  onCancel,
+  onRetry,
+}) {
+  // Keep the last appointment while the drawer slides closed
+  const [shown, setShown] = useState(appt);
+  useEffect(() => {
+    if (appt) setShown(appt);
+  }, [appt]);
+  const a = appt || shown;
+  const mobile = useMediaQuery("(max-width: 767px)");
+  const match = useMemo(() => matchConsignor(a, consignors), [a, consignors]);
+  const [floor, setFloor] = useState(null); // null = loading/none, [] = no items
+  useEffect(() => {
+    setFloor(null);
+    if (!appt || !match) return undefined;
+    let live = true;
+    api
+      .get(`/consignors/${encodeURIComponent(match.consignor_id)}`)
+      .then((r) => {
+        if (live) setFloor((r.data?.items || []).filter((i) => i.status === "Active"));
+      })
+      .catch(() => live && setFloor([]));
+    return () => {
+      live = false;
+    };
+  }, [appt, match]);
+  const cancelled = a?.status === "cancelled";
+  const canChange = view === "upcoming" && !cancelled;
+  const cal = a?.calendar_status;
+
+  return (
+    <Sheet open={Boolean(appt)} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent
+        side={mobile ? "bottom" : "right"}
+        overlayClassName="bg-[#FCFCFC]/30 backdrop-blur-[2px]"
+        className={`p-0 gap-0 flex flex-col bg-[var(--ee-panel)] border-[var(--ee-sidebar-border)] [&>button]:hidden ${
+          mobile
+            ? "max-h-[88vh] rounded-t-[18px] shadow-[0_-8px_32px_rgba(0,0,0,0.10)]"
+            : "w-[420px] max-w-[420px] sm:max-w-[420px] shadow-[-8px_0_32px_rgba(0,0,0,0.08)]"
+        }`}
+        data-testid="appointment-drawer"
+      >
+        {a ? (
+          <>
+            {mobile ? <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-neutral-200 shrink-0" /> : null}
+            <div className={`px-5 pb-4 border-b border-[var(--ee-sidebar-border)] ${mobile ? "pt-3" : "pt-5"}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="text-[12px] text-neutral-500">{dayLabel(a.date)}</div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close"
+                  className="-mt-1 -mr-1.5 p-1.5 rounded-md text-neutral-400 hover:bg-black/[0.04] hover:text-[var(--ee-ink)]"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <SheetTitle className="mt-1 text-[22px] font-bold tracking-[-0.01em] leading-tight text-[var(--ee-ink)] break-words">
+                {a.client_name}
+              </SheetTitle>
+              <SheetDescription asChild>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <PurposeTag appt={a} full />
+                  {(a.history || []).some((h) => h.action === "rescheduled") && !cancelled ? (
+                    <span className="text-[10px] uppercase tracking-[0.12em] font-semibold text-neutral-400">
+                      Rescheduled
+                    </span>
+                  ) : null}
+                </div>
+              </SheetDescription>
+            </div>
+
+            <div className={`min-h-0 overflow-y-auto px-5 py-4 space-y-4 ${mobile ? "" : "flex-1"}`}>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
+                <div>
+                  <div className={detailLabel}>Time</div>
+                  <div
+                    className={`text-[14px] mt-1 tabular-nums ${
+                      cancelled ? "line-through text-neutral-400" : ""
+                    }`}
+                  >
+                    {fmtClock(a.time)} – {fmtClock(addMinutes(a.time, a.duration_min))}
+                  </div>
+                </div>
+                <div>
+                  <div className={detailLabel}>Length</div>
+                  <div className="text-[14px] mt-1">{fmtLength(a.duration_min)}</div>
+                </div>
+                <div>
+                  <div className={detailLabel}>Phone</div>
+                  <div className="text-[14px] mt-1">
+                    <PhoneLink number={a.phone} />
+                  </div>
+                </div>
+                <div>
+                  <div className={detailLabel}>Booked by</div>
+                  <div className="text-[14px] mt-1">{a.booked_by || "—"}</div>
+                </div>
+              </div>
+
+              {a.notes ? (
+                <div>
+                  <div className={detailLabel}>Notes</div>
+                  <p className="text-[14px] text-neutral-700 mt-1 break-words whitespace-pre-line">{a.notes}</p>
+                </div>
+              ) : null}
+
+              {cancelled && a.cancel_reason ? (
+                <div>
+                  <div className={detailLabel}>Cancelled</div>
+                  <p className="text-[14px] text-neutral-700 mt-1 break-words">{a.cancel_reason}</p>
+                </div>
+              ) : null}
+
+              {match ? (
+                <div data-testid="appointment-floor-items">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <div className={detailLabel}>
+                      On the floor{floor ? ` · ${floor.length}` : ""}
+                    </div>
+                    <Link
+                      to={`/consignors/${encodeURIComponent(match.consignor_id)}`}
+                      className="text-[12px] font-semibold text-[var(--ee-magenta)] hover:underline shrink-0"
+                    >
+                      {match.full_name} · {match.consignor_id}
+                    </Link>
+                  </div>
+                  {floor === null ? (
+                    <div className="mt-2 text-[13px] text-neutral-400">Loading items…</div>
+                  ) : floor.length === 0 ? (
+                    <div className="mt-2 text-[13px] text-neutral-500">Nothing on the floor right now.</div>
+                  ) : mobile ? (
+                    <ul
+                      className="mt-2 -mx-5 px-5 scroll-px-5 flex gap-2.5 overflow-x-auto snap-x snap-mandatory ee-scroll-hide pb-1"
+                      aria-label="Items on the floor"
+                    >
+                      {floor.map((i) => (
+                        <li
+                          key={i.item_id}
+                          className="snap-start shrink-0 w-[9.5rem] rounded-[10px] border border-[var(--ee-sidebar-border)] bg-white p-3 flex flex-col"
+                        >
+                          <div className="text-[13px] font-medium leading-snug line-clamp-2 min-h-[2.75em]">
+                            {i.description}
+                          </div>
+                          <div className="text-[11px] text-neutral-500 mt-1 truncate">
+                            {i.item_id}
+                            {i.rack ? ` · ${i.rack}` : ""}
+                          </div>
+                          <div className="text-[14px] font-semibold text-[var(--ee-magenta)] tabular-nums mt-auto pt-2">
+                            {fmtMoney(i.asking_price)}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <ul className="mt-2 max-h-[21rem] overflow-y-auto overscroll-contain rounded-[10px] border border-[var(--ee-sidebar-border)] bg-white divide-y divide-[var(--ee-sidebar-border)]">
+                      {floor.map((i) => (
+                        <li key={i.item_id} className="flex items-center gap-3 px-3 py-2.5 min-w-0">
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[13px] font-medium truncate">{i.description}</div>
+                            <div className="text-[11.5px] text-neutral-500 truncate">
+                              {i.item_id}
+                              {i.rack ? ` · ${i.rack}` : ""}
+                            </div>
+                          </div>
+                          <div className="text-[13px] font-semibold text-[var(--ee-magenta)] tabular-nums shrink-0">
+                            {fmtMoney(i.asking_price)}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : null}
+
+              <div className="text-[12px] empty:hidden">
+                {cal === "synced" && !cancelled ? (
+                  <span className="inline-flex items-center gap-1 text-neutral-400">
+                    <CalendarCheck2 size={13} /> On Google Calendar
+                  </span>
+                ) : null}
+                {cal === "failed" ? (
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-amber-800">
+                    <span className="inline-flex items-center gap-1">
+                      <CalendarX2 size={13} /> {a.calendar_error || "Google Calendar wasn't updated."}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onRetry(a)}
+                      disabled={retrying}
+                      data-testid={`appointment-retry-${a.id}`}
+                      className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 disabled:opacity-60"
+                    >
+                      <RefreshCw size={11} className={retrying ? "animate-spin" : ""} /> Try again
+                    </button>
+                  </span>
+                ) : null}
+                {cal === "not_connected" && calendarConnected && !cancelled ? (
+                  <button
+                    type="button"
+                    onClick={() => onRetry(a)}
+                    disabled={retrying}
+                    data-testid={`appointment-retry-${a.id}`}
+                    className="inline-flex items-center gap-1 font-semibold text-[var(--ee-magenta)] hover:underline disabled:opacity-60"
+                  >
+                    <CalendarPlus size={13} /> Add to Google Calendar
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            {canChange ? (
+              <div className="flex flex-nowrap items-center gap-5 px-5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] border-t border-[var(--ee-sidebar-border)]">
+                {a.purpose === "drop_off" ? (
+                  <button
+                    type="button"
+                    data-testid={`appointment-dropoff-${a.id}`}
+                    onClick={() => onStartDropOff(a)}
+                    className={`${textBtn} text-[var(--ee-magenta)] font-semibold hover:text-[#6f1655]`}
+                  >
+                    <PackagePlus size={14} strokeWidth={1.75} className="shrink-0" /> Start drop-off
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  data-testid={`appointment-reschedule-${a.id}`}
+                  onClick={() => onReschedule(a)}
+                  className={`${textBtn} text-neutral-700 hover:text-[var(--ee-ink)]`}
+                >
+                  <CalendarClock size={14} strokeWidth={1.75} className="shrink-0" /> Reschedule
+                </button>
+                <button
+                  type="button"
+                  data-testid={`appointment-cancel-${a.id}`}
+                  onClick={() => onCancel(a)}
+                  className={`${textBtn} ml-auto text-neutral-400 hover:text-[#9a3b3b]`}
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </SheetContent>
+    </Sheet>
   );
 }
 

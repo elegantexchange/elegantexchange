@@ -21,7 +21,7 @@ const DRAWER_QUERY = "(max-width: 767px)";
 
 const ResponsiveModalContext = createContext(false);
 
-function useMediaQuery(query) {
+export function useMediaQuery(query) {
   const [matches, setMatches] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia(query).matches : false
   );
