@@ -29,7 +29,7 @@ export default function MobileNav() {
     <>
       <header
         data-testid="mobile-header"
-        className="md:hidden sticky top-0 z-20 flex items-center justify-between gap-3 px-3 py-2.5 bg-[var(--ee-sidebar)] border-b border-[var(--ee-sidebar-border)]"
+        className="md:hidden sticky top-0 z-20 flex items-center justify-between gap-3 px-4 py-2.5 bg-[var(--ee-sidebar)] border-b border-[var(--ee-sidebar-border)]"
       >
         <div className="flex items-center gap-2 min-w-0">
           <img
@@ -42,7 +42,7 @@ export default function MobileNav() {
           type="button"
           data-testid="mobile-menu-btn"
           onClick={() => setOpen(true)}
-          className="shrink-0 p-2 -mr-1 rounded-md hover:bg-[var(--ee-sidebar-hover)] text-neutral-600"
+          className="shrink-0 p-2 -mr-[11px] rounded-md hover:bg-[var(--ee-sidebar-hover)] text-neutral-600"
           aria-label="Open menu"
         >
           <Menu size={20} strokeWidth={1.75} />
