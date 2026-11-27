@@ -347,8 +347,8 @@ export default function Appointments() {
   );
 }
 
-const smallBtn =
-  "h-8 px-2 sm:px-2.5 inline-flex items-center justify-center gap-1 rounded-[7px] border text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-[0.04em] sm:tracking-[0.06em] whitespace-nowrap shrink-0 transition-colors disabled:opacity-60";
+const textBtn =
+  "h-8 -mx-1 px-1 inline-flex items-center gap-1.5 rounded-[6px] text-[13px] font-medium whitespace-nowrap transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:bg-black/[0.04]";
 
 function AppointmentCard({
   appt,
@@ -481,30 +481,30 @@ function AppointmentCard({
           </div>
 
           {canChange ? (
-            <div className="flex flex-nowrap items-center gap-1.5 pt-0.5">
+            <div className="flex flex-nowrap items-center gap-5 pt-1 border-t border-[var(--ee-sidebar-border)] -mx-3.5 sm:-mx-4 px-3.5 sm:px-4 !mt-3">
               {appt.purpose === "drop_off" ? (
                 <button
                   type="button"
                   data-testid={`appointment-dropoff-${appt.id}`}
                   onClick={onStartDropOff}
-                  className={`${smallBtn} border-[var(--ee-magenta)] bg-[var(--ee-magenta)] text-white hover:bg-[#6f1655]`}
+                  className={`${textBtn} text-[var(--ee-magenta)] font-semibold hover:text-[#6f1655]`}
                 >
-                  <PackagePlus size={12} className="shrink-0" /> Start drop-off
+                  <PackagePlus size={14} strokeWidth={1.75} className="shrink-0" /> Start drop-off
                 </button>
               ) : null}
               <button
                 type="button"
                 data-testid={`appointment-reschedule-${appt.id}`}
                 onClick={onReschedule}
-                className={`${smallBtn} border-[var(--ee-sidebar-border)] bg-white text-neutral-700 hover:text-[var(--ee-magenta)] hover:border-[var(--ee-magenta)]/50`}
+                className={`${textBtn} text-neutral-700 hover:text-[var(--ee-ink)]`}
               >
-                <CalendarClock size={13} className="shrink-0 hidden sm:block" /> Reschedule
+                <CalendarClock size={14} strokeWidth={1.75} className="shrink-0" /> Reschedule
               </button>
               <button
                 type="button"
                 data-testid={`appointment-cancel-${appt.id}`}
                 onClick={onCancel}
-                className={`${smallBtn} border-[var(--ee-sidebar-border)] bg-white text-neutral-600 hover:text-[#9a3b3b] hover:border-[#9a3b3b]/40`}
+                className={`${textBtn} ml-auto text-neutral-400 hover:text-[#9a3b3b]`}
               >
                 Cancel
               </button>
