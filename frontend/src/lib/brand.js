@@ -1,4 +1,6 @@
 export const LOGO_URL = "/logo.png";
+/** Same logo cropped to the wordmark, for small spaces like the phone header. */
+export const WORDMARK_URL = "/logo-wordmark.png";
 
 export const STORE = {
   name: "The Elegant Exchange",

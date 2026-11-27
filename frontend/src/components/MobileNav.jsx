@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { Compass, Menu, LogOut, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useTour } from "@/context/TourContext";
-import { LOGO_URL, STORE } from "@/lib/brand";
+import { WORDMARK_URL, STORE } from "@/lib/brand";
 import { NAV_SECTIONS } from "@/constants/nav";
 import { hasRole, roleOf } from "@/lib/auth";
 import RolePreviewMenu from "@/components/RolePreviewMenu";
@@ -33,13 +33,10 @@ export default function MobileNav() {
       >
         <div className="flex items-center gap-2 min-w-0">
           <img
-            src={LOGO_URL}
-            alt=""
-            className="w-3.5 h-3.5 rounded-[3px] object-cover shrink-0 self-center"
+            src={WORDMARK_URL}
+            alt={STORE.name}
+            className="h-9 w-auto shrink-0 self-center"
           />
-          <span className="text-[13px] font-semibold text-[var(--ee-ink)] truncate leading-none">
-            {STORE.name}
-          </span>
         </div>
         <button
           type="button"
@@ -55,7 +52,8 @@ export default function MobileNav() {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           side="left"
-          className="w-[280px] p-0 flex flex-col bg-[var(--ee-sidebar)] border-[var(--ee-sidebar-border)] [&>button]:hidden"
+          overlayClassName="bg-[#FCFCFC]/30 backdrop-blur-[2px]"
+          className="w-[280px] shadow-[8px_0_32px_rgba(0,0,0,0.08)] p-0 flex flex-col bg-[var(--ee-sidebar)] border-[var(--ee-sidebar-border)] [&>button]:hidden"
         >
           <SheetHeader className="sr-only">
             <SheetTitle>Navigation</SheetTitle>
