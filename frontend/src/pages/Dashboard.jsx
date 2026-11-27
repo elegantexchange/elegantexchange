@@ -725,7 +725,8 @@ export default function Dashboard() {
   );
 }
 
-function DropOffStartDialog({ open, onClose, onHouseItems }) {
+/** New Drop Off picker. presetSearch pre-fills the consignor search (used from Appointments). */
+export function DropOffStartDialog({ open, onClose, onHouseItems, presetSearch = "" }) {
   const nav = useNavigate();
   const [list, setList] = useState([]);
   const [search, setSearch] = useState("");
@@ -734,14 +735,14 @@ function DropOffStartDialog({ open, onClose, onHouseItems }) {
 
   useEffect(() => {
     if (!open) return;
-    setSearch("");
+    setSearch(presetSearch);
     setBusyId(null);
     setWho("consignor");
     api
       .get("/consignors")
       .then((r) => setList(r.data || []))
       .catch(() => setList([]));
-  }, [open]);
+  }, [open, presetSearch]);
 
   const query = search.toLowerCase().trim();
   const listOpen = query.length > 0;
