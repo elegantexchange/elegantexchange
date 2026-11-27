@@ -1,5 +1,6 @@
 import {
   LayoutDashboard,
+  CalendarClock,
   Users,
   Package,
   Receipt,
@@ -14,6 +15,12 @@ export const NAV_SECTIONS = [
     label: "Floor",
     items: [
       { to: "/", label: "Home", icon: LayoutDashboard, testid: "nav-home" },
+      {
+        to: "/appointments",
+        label: "Appointments",
+        icon: CalendarClock,
+        testid: "nav-appointments",
+      },
       { to: "/inventory", label: "Inventory", icon: Package, testid: "nav-inventory" },
       { to: "/sales", label: "Sales", icon: Receipt, testid: "nav-sales" },
     ],

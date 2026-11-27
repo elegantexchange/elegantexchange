@@ -22,6 +22,12 @@ const SQUARE_NOTICES = {
   token_error: { code: "token_error", message: "Square didn’t finish connecting." },
 };
 
+const GOOGLE_NOTICES = {
+  error: { code: "oauth_error", message: "Google Calendar didn't connect." },
+  invalid_state: { code: "invalid_state", message: "Google sign-in didn't match. Connect again." },
+  token_error: { code: "token_error", message: "Google Calendar didn't finish connecting. Connect again." },
+};
+
 const ICONS = {
   account: UserRound,
   shop: Store,
@@ -33,6 +39,7 @@ export default function Settings() {
   const chapters = useMemo(() => chaptersForUser(user), [user]);
   const [open, setOpen] = useState({ account: true, shop: false, team: false });
   const [squareNotice, setSquareNotice] = useState(null);
+  const [googleNotice, setGoogleNotice] = useState(null);
   const [params, setParams] = useSearchParams();
 
   useEffect(() => {
@@ -44,8 +51,17 @@ export default function Settings() {
       setSquareNotice(SQUARE_NOTICES[flag]);
       setOpen((o) => ({ ...o, shop: true }));
     }
-    if (flag) {
+    const googleFlag = params.get("google");
+    if (googleFlag === "connected") {
+      toast.success("Google Calendar connected");
+      setOpen((o) => ({ ...o, shop: true }));
+    } else if (GOOGLE_NOTICES[googleFlag]) {
+      setGoogleNotice(GOOGLE_NOTICES[googleFlag]);
+      setOpen((o) => ({ ...o, shop: true }));
+    }
+    if (flag || googleFlag) {
       params.delete("square");
+      params.delete("google");
       setParams(params, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -127,7 +143,11 @@ export default function Settings() {
                       className="overflow-hidden"
                     >
                       <div className="px-5 md:px-8 pb-6 pl-14 md:pl-[4.5rem]">
-                        <ChapterBody chapterId={c.id} squareNotice={squareNotice} />
+                        <ChapterBody
+                          chapterId={c.id}
+                          squareNotice={squareNotice}
+                          googleNotice={googleNotice}
+                        />
                       </div>
                     </motion.div>
                   )}

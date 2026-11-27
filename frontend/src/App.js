@@ -10,6 +10,7 @@ import Consignors from "@/pages/Consignors";
 import ConsignorDetail from "@/pages/ConsignorDetail";
 import Inventory from "@/pages/Inventory";
 import Sales from "@/pages/Sales";
+import Appointments from "@/pages/Appointments";
 import Payouts from "@/pages/Payouts";
 import Analytics from "@/pages/Analytics";
 import Settings from "@/pages/Settings";
@@ -106,6 +107,7 @@ function App() {
               <Route path="/consignors/:id" element={<ConsignorDetail />} />
               <Route path="/inventory" element={<Inventory />} />
               <Route path="/sales" element={<Sales />} />
+              <Route path="/appointments" element={<Appointments />} />
               <Route
                 path="/payouts"
                 element={

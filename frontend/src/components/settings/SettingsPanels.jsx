@@ -24,11 +24,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, Trash2, Link as LinkIcon, RefreshCw } from "lucide-react";
+import { Plus, Trash2, Link as LinkIcon, RefreshCw, CalendarDays } from "lucide-react";
 
 export const SETTINGS_CHAPTERS = [
   { id: "account", label: "My Account", blurb: "Your profile and password" },
-  { id: "shop", label: "Shop", blurb: "Square, discounts, and commission split", adminOnly: true },
+  { id: "shop", label: "Shop", blurb: "Square, appointments, discounts, and commission split", adminOnly: true },
   { id: "team", label: "Team", blurb: "Invite and manage roles", adminOnly: true },
 ];
 
@@ -150,6 +150,181 @@ export function MyAccountPanel({ compact = false }) {
   );
 }
 
+/** Appointments: who is emailed about new bookings, and the Google Calendar link. */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function GoogleCalendarSection({ notice = null }) {
+  const [status, setStatus] = useState(null);
+  const [error, setError] = useState(notice);
+  const [ownerDraft, setOwnerDraft] = useState("");
+  const [boutiqueDraft, setBoutiqueDraft] = useState("");
+  const [emailBusy, setEmailBusy] = useState(false);
+
+  const refresh = async () => {
+    try {
+      const { data } = await api.get("/appointments/calendar/status");
+      setStatus(data);
+      setOwnerDraft(data.owner_email || "");
+      setBoutiqueDraft(data.boutique_email || "");
+    } catch (e) {
+      setError({ code: "status_failed", message: formatApiError(e.response?.data?.detail) || e.message });
+    }
+  };
+
+  useEffect(() => {
+    refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const connect = () => {
+    const token = localStorage.getItem("ee_token");
+    window.location.href = `${API_BASE}/appointments/calendar/connect?token=${encodeURIComponent(token || "")}`;
+  };
+
+  const disconnect = async () => {
+    try {
+      await api.post("/appointments/calendar/disconnect");
+      setError(null);
+      toast.success("Disconnected from Google Calendar");
+      refresh();
+    } catch (e) {
+      toast.error(formatApiError(e.response?.data?.detail) || e.message);
+    }
+  };
+
+  const saveEmails = async () => {
+    const owner = ownerDraft.trim();
+    const boutique = boutiqueDraft.trim();
+    if ((owner && !EMAIL_RE.test(owner)) || (boutique && !EMAIL_RE.test(boutique))) {
+      return toast.error("Enter full email addresses");
+    }
+    setEmailBusy(true);
+    try {
+      const { data } = await api.put("/appointments/notify-emails", {
+        owner_email: owner,
+        boutique_email: boutique,
+      });
+      setStatus((s) => ({ ...s, ...data }));
+      setOwnerDraft(data.owner_email);
+      setBoutiqueDraft(data.boutique_email);
+      toast.success("Appointment emails saved");
+    } catch (e) {
+      toast.error(formatApiError(e.response?.data?.detail) || e.message);
+    } finally {
+      setEmailBusy(false);
+    }
+  };
+
+  const setupError =
+    status && status.configured === false
+      ? { code: "not_configured", message: "Google Calendar isn't set up on the server yet." }
+      : status?.needs_reconnect
+        ? { code: "needs_reconnect", message: "Google sign-in expired. Connect again to keep calendars updated." }
+        : null;
+  const visibleError = error || setupError;
+  const emailsChanged =
+    ownerDraft.trim().toLowerCase() !== (status?.owner_email || "") ||
+    boutiqueDraft.trim().toLowerCase() !== (status?.boutique_email || "");
+  const fieldLabel = "text-[10px] tracking-[0.18em] uppercase font-semibold";
+
+  return (
+    <div data-testid="settings-appointments">
+      <h3 className="ee-section-header text-base mb-1">Appointments</h3>
+      <p className="text-sm text-neutral-500 font-light mb-4">
+        Both emails get a message when an appointment is booked. The owner is also invited on Google Calendar.
+      </p>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+        <div>
+          <Label htmlFor="settings-owner-email" className={fieldLabel}>
+            Owner's email
+          </Label>
+          <Input
+            id="settings-owner-email"
+            data-testid="settings-owner-email"
+            type="email"
+            value={ownerDraft}
+            onChange={(e) => setOwnerDraft(e.target.value)}
+            placeholder="owner@example.com"
+            className="mt-1"
+          />
+        </div>
+        <div>
+          <Label htmlFor="settings-boutique-email" className={fieldLabel}>
+            Boutique's email
+          </Label>
+          <Input
+            id="settings-boutique-email"
+            data-testid="settings-boutique-email"
+            type="email"
+            value={boutiqueDraft}
+            onChange={(e) => setBoutiqueDraft(e.target.value)}
+            placeholder="shop@example.com"
+            className="mt-1"
+          />
+        </div>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        data-testid="settings-notify-emails-save"
+        disabled={emailBusy || !emailsChanged || status == null}
+        onClick={saveEmails}
+        className="ee-btn-label rounded-[8px] border-[var(--ee-sidebar-border)] mt-3"
+      >
+        Save emails
+      </Button>
+
+      <div className="mt-6" data-testid="settings-google-calendar">
+        <div className="text-[10px] tracking-[0.18em] uppercase font-semibold text-neutral-400 mb-2">
+          Google Calendar
+        </div>
+        {status?.connected ? (
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-[var(--ee-border)] pb-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-sm flex-wrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" aria-hidden />
+                <span className="text-neutral-800">Connected</span>
+                {status.account_email ? (
+                  <>
+                    <span className="text-neutral-300">·</span>
+                    <span className="text-neutral-500 break-all">{status.account_email}</span>
+                  </>
+                ) : null}
+              </div>
+              <div className="text-[12px] text-neutral-400 mt-1 pl-3.5">
+                Since {fmtDate(status.connected_at)}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={disconnect}
+              data-testid="settings-google-disconnect"
+              className="inline-flex items-center gap-1 text-[11px] text-neutral-500 hover:text-neutral-800 pl-3.5 sm:pl-0"
+            >
+              Disconnect
+            </button>
+          </div>
+        ) : status?.configured ? (
+          <Button
+            data-testid="settings-google-connect"
+            onClick={connect}
+            className="ee-btn-label bg-[var(--ee-magenta)] hover:bg-[#6f1655] text-white"
+          >
+            <CalendarDays size={14} className="mr-1" />
+            {status.needs_reconnect ? "Reconnect Google Calendar" : "Connect Google Calendar"}
+          </Button>
+        ) : null}
+        {visibleError ? (
+          <p className="text-sm text-amber-800/80 mt-3" data-testid="settings-google-error">
+            {visibleError.message}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function squareFailure(e, fallbackCode) {
   const status = e.response?.status;
   return {
@@ -158,7 +333,7 @@ function squareFailure(e, fallbackCode) {
   };
 }
 
-export function ShopPanel({ squareNotice = null }) {
+export function ShopPanel({ squareNotice = null, googleNotice = null }) {
   const [square, setSquare] = useState(null);
   const [consignorSplitPct, setConsignorSplitPct] = useState(50);
   const [splitDraft, setSplitDraft] = useState("50");
@@ -353,6 +528,8 @@ export function ShopPanel({ squareNotice = null }) {
           </p>
         ) : null}
       </div>
+
+      <GoogleCalendarSection notice={googleNotice} />
 
       <div data-testid="settings-discounts-section">
         <h3 className="ee-section-header text-base mb-1">Discounts</h3>
@@ -758,8 +935,10 @@ function InviteUserDialog({ open, onClose, onDone }) {
   );
 }
 
-export function ChapterBody({ chapterId, squareNotice = null }) {
-  if (chapterId === "shop") return <ShopPanel squareNotice={squareNotice} />;
+export function ChapterBody({ chapterId, squareNotice = null, googleNotice = null }) {
+  if (chapterId === "shop") {
+    return <ShopPanel squareNotice={squareNotice} googleNotice={googleNotice} />;
+  }
   if (chapterId === "team") return <TeamPanel />;
   return <MyAccountPanel />;
 }
