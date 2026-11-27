@@ -7,13 +7,14 @@ import { Label } from "@/components/ui/label";
 import { LOGO_URL, STORE } from "@/lib/brand";
 import { formatApiError, isBackendConfigured } from "@/lib/api";
 import { needsOnboarding } from "@/lib/auth";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 
 export default function Login() {
   const { login, user } = useAuth();
   const nav = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -84,14 +85,28 @@ export default function Login() {
             <Label className="text-[10px] tracking-[0.18em] uppercase font-semibold">
               Password
             </Label>
-            <Input
-              data-testid="login-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              type="password"
-              required
-              className="mt-1"
-            />
+            <div className="relative mt-1">
+              <Input
+                data-testid="login-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                required
+                className="pr-11"
+              />
+              <button
+                type="button"
+                data-testid="login-password-toggle"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                title={showPassword ? "Hide password" : "Show password"}
+                className="absolute inset-y-0 right-0 w-11 grid place-items-center text-neutral-400 hover:text-[var(--ee-magenta)] focus-visible:outline-none focus-visible:text-[var(--ee-magenta)]"
+              >
+                {showPassword ? <EyeOff size={17} strokeWidth={1.75} /> : <Eye size={17} strokeWidth={1.75} />}
+              </button>
+            </div>
           </div>
           {error ? (
             <div
