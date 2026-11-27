@@ -52,7 +52,6 @@ export default function MobileNav() {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           side="left"
-          overlayClassName="bg-[#FCFCFC]/30 backdrop-blur-[2px]"
           className="w-[280px] shadow-[8px_0_32px_rgba(0,0,0,0.08)] p-0 flex flex-col bg-[var(--ee-sidebar)] border-[var(--ee-sidebar-border)] [&>button]:hidden"
         >
           <SheetHeader className="sr-only">

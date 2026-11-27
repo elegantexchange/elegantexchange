@@ -549,7 +549,6 @@ function AppointmentDrawer({
     <Sheet open={Boolean(appt)} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         side={mobile ? "bottom" : "right"}
-        overlayClassName="bg-[#FCFCFC]/30 backdrop-blur-[2px]"
         className={`p-0 gap-0 flex flex-col bg-[var(--ee-panel)] border-[var(--ee-sidebar-border)] [&>button]:hidden ${
           mobile
             ? "max-h-[88vh] rounded-t-[18px] shadow-[0_-8px_32px_rgba(0,0,0,0.10)]"
