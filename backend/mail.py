@@ -7,6 +7,8 @@ import smtplib
 from email.message import EmailMessage
 from html import escape
 
+import httpx
+
 logger = logging.getLogger("elegant_exchange.mail")
 
 STORE_NAME = "The Elegant Exchange"
@@ -14,8 +16,23 @@ MAGENTA = "#8B1F6B"
 INK = "#1a1a1a"
 
 
-def mail_configured() -> bool:
+RESEND_URL = "https://api.resend.com/emails"
+
+
+def _resend_configured() -> bool:
+    return bool(os.environ.get("RESEND_API_KEY") and _from_address())
+
+
+def _smtp_configured() -> bool:
     return bool(os.environ.get("SMTP_HOST") and os.environ.get("SMTP_FROM"))
+
+
+def _from_address() -> str:
+    return (os.environ.get("EMAIL_FROM") or os.environ.get("SMTP_FROM") or "").strip()
+
+
+def mail_configured() -> bool:
+    return _resend_configured() or _smtp_configured()
 
 
 def _frontend_url() -> str:
@@ -267,8 +284,8 @@ def build_new_appointment_email(appt: dict) -> tuple[str, str, str]:
 
 def send_email(*, to: str, subject: str, text: str, html: str) -> dict:
     """
-    Send via SMTP when configured.
-    If SMTP is not set, logs the message and returns delivered=False (dev-friendly).
+    Send via Resend when RESEND_API_KEY is set, otherwise SMTP when configured.
+    If neither is set, logs the message and returns delivered=False (dev-friendly).
     """
     to = (to or "").strip().lower()
     if not to:
@@ -286,18 +303,21 @@ def send_email(*, to: str, subject: str, text: str, html: str) -> dict:
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             path = folder / f"{stamp}-{to.replace('@', '_at_')}.html"
             path.write_text(html, encoding="utf-8")
-            logger.info("SMTP not configured — saved email for %s to %s", to, path)
+            logger.info("Email not configured — saved email for %s to %s", to, path)
         logger.info(
-            "SMTP not configured — email for %s (subject=%s)\n%s",
+            "Email not configured — email for %s (subject=%s)\n%s",
             to,
             subject,
             text,
         )
         return {
             "delivered": False,
-            "reason": "smtp_not_configured",
+            "reason": "mail_not_configured",
             "preview_text": text,
         }
+
+    if _resend_configured():
+        return _send_with_resend(to=to, subject=subject, text=text, html=html)
 
     host = os.environ["SMTP_HOST"]
     port = int(os.environ.get("SMTP_PORT") or "587")
@@ -325,3 +345,32 @@ def send_email(*, to: str, subject: str, text: str, html: str) -> dict:
     except Exception as e:
         logger.exception("Failed to send email to %s", to)
         return {"delivered": False, "reason": str(e), "preview_text": text}
+
+
+def _send_with_resend(*, to: str, subject: str, text: str, html: str) -> dict:
+    """Send through Resend's HTTPS API (works on hosts that block SMTP ports)."""
+    try:
+        r = httpx.post(
+            RESEND_URL,
+            headers={"Authorization": f"Bearer {os.environ['RESEND_API_KEY']}"},
+            json={
+                "from": _from_address(),
+                "to": [to],
+                "subject": subject,
+                "html": html,
+                "text": text,
+            },
+            timeout=20,
+        )
+    except Exception as e:
+        logger.exception("Resend request failed for %s", to)
+        return {"delivered": False, "reason": f"Couldn't reach Resend ({e.__class__.__name__})", "preview_text": text}
+    if r.status_code >= 300:
+        try:
+            detail = r.json().get("message") or r.text
+        except Exception:
+            detail = r.text
+        logger.error("Resend rejected email to %s: %s %s", to, r.status_code, detail)
+        return {"delivered": False, "reason": f"Resend: {detail}", "preview_text": text}
+    logger.info("Sent email to %s via Resend (%s)", to, subject)
+    return {"delivered": True}

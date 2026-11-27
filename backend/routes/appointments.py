@@ -212,7 +212,7 @@ async def _email_new_appointment(db, appt: dict) -> None:
         ]
         if all(r.get("delivered") for r in results):
             status = "sent"
-        elif any(r.get("reason") == "smtp_not_configured" for r in results):
+        elif any(r.get("reason") == "mail_not_configured" for r in results):
             status = "not_configured"
         else:
             status = "failed"

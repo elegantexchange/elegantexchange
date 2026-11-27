@@ -841,8 +841,8 @@ function InviteUserDialog({ open, onClose, onDone }) {
       const { data } = await api.post("/auth/users", form);
       if (data.invite_email?.delivered) {
         toast.success(`Invite email sent to ${form.email}`);
-      } else if (data.invite_email?.reason === "smtp_not_configured") {
-        toast.message("Member created — SMTP not set, invite logged in backend console");
+      } else if (data.invite_email?.reason === "mail_not_configured") {
+        toast.message("Member created — email isn't set up yet, so no invite was sent");
       } else if (data.invite_email && !data.invite_email.delivered) {
         toast.message(
           `Member created — email not sent (${data.invite_email.reason || "unknown"})`
