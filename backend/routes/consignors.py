@@ -446,6 +446,168 @@ async def preview_next_consignor_id(
     return {"consignor_id": await peek_next_consignor_id(db)}
 
 
+def _missing_parts(c: dict) -> list[str]:
+    """What an on-file consignor still lacks: 'name' and/or 'contact'."""
+    missing = []
+    if _name_needs_review(c.get("full_name") or "") or "missing_name" in (
+        c.get("import_flags") or []
+    ):
+        missing.append("name")
+    if not (c.get("email") or "").strip() and not has_phone(c):
+        missing.append("contact")
+    return missing
+
+
+@router.get("/id-check")
+async def check_consignor_id(
+    id: str, request: Request, _u: dict = Depends(get_current_user)
+):
+    """Whether an ID is free, so the add form can offer to merge into an incomplete record.
+
+    status: free, incomplete (on file, missing name or contact), taken, reserved or invalid.
+    """
+    from house_stock import is_house_consignor_id
+
+    db = request.app.state.db
+    cid = (id or "").strip()
+    out = {"consignor_id": cid, "status": "free"}
+    if not re.fullmatch(r"\d{4}", cid):
+        out["status"] = "invalid"
+        return out
+    if is_house_consignor_id(cid):
+        out["status"] = "reserved"
+        out["next_id"] = await peek_next_consignor_id(db)
+        return out
+    c = await db.consignors.find_one({"consignor_id": cid}, {"_id": 0})
+    if not c:
+        return out
+    missing = _missing_parts(c)
+    out.update(
+        {
+            "status": "incomplete" if missing else "taken",
+            "missing": missing,
+            "full_name": "" if "name" in missing else (c.get("full_name") or ""),
+            "floor_items": await _active_count(db, cid),
+            "next_id": await peek_next_consignor_id(db),
+        }
+    )
+    return out
+
+
+def _phone_digits(n: str) -> str:
+    d = re.sub(r"\D", "", n or "")
+    return d[1:] if len(d) == 11 and d.startswith("1") else d
+
+
+@router.post("/{consignor_id}/fill")
+async def fill_consignor(
+    consignor_id: str,
+    body: ConsignorCreate,
+    request: Request,
+    _u: dict = Depends(get_current_user),
+):
+    """Merge a new-consignor form into an on-file record that is missing its name or contact.
+
+    Only blanks are filled. A phone number not already on file is added, and new notes
+    are appended. Nothing on file is overwritten.
+    """
+    from house_stock import is_house_consignor
+
+    db = request.app.state.db
+    existing = await db.consignors.find_one({"consignor_id": consignor_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Consignor not found")
+    if is_house_consignor(existing):
+        raise HTTPException(status_code=400, detail="The house account can't be edited")
+    missing = _missing_parts(existing)
+    if not missing:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Consignor ID {consignor_id} belongs to {existing.get('full_name')}",
+        )
+
+    updates: dict = {}
+    filled: list[str] = []
+
+    def blank(key: str) -> bool:
+        return not str(existing.get(key) or "").strip()
+
+    name = (body.full_name or "").strip()
+    if "name" in missing and len(name) >= 2:
+        updates["full_name"] = name
+        filled.append("name")
+
+    raw_phones = [p.model_dump() for p in body.phones] if body.phones else []
+    new_phones, _ = normalize_phones(raw_phones, body.phone or "")
+    if new_phones:
+        old_rows = list(existing.get("phones") or [])
+        if not old_rows and (existing.get("phone") or "").strip():
+            old_rows = [{"type": "mobile", "number": existing["phone"]}]
+        have = {_phone_digits(r.get("number")) for r in old_rows}
+        added = [r for r in new_phones if _phone_digits(r.get("number")) not in have]
+        if added:
+            phones, primary = normalize_phones(old_rows + added, "")
+            updates["phones"] = phones
+            updates["phone"] = primary
+            filled.append("phone")
+
+    email = (body.email or "").strip().lower()
+    if email and blank("email"):
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            raise HTTPException(status_code=400, detail="Enter a valid email or leave it blank")
+        updates["email"] = email
+        filled.append("email")
+
+    if (body.address or "").strip() and blank("address"):
+        updates["address"] = body.address.strip()
+        filled.append("address")
+
+    details = (body.payout_details or "").strip()
+    if blank("payout_details") and (details or body.payout_method != "Cash"):
+        if body.payout_method != existing.get("payout_method"):
+            updates["payout_method"] = body.payout_method
+        if details:
+            updates["payout_details"] = details
+        if "payout_method" in updates or "payout_details" in updates:
+            filled.append("payout")
+
+    expiry = canon_expiry(body.expiry_action or "")
+    if expiry and blank("expiry_action"):
+        updates["expiry_action"] = expiry
+        filled.append("expired items")
+
+    raw_date = (body.date_of_drop_off or "").strip()
+    if raw_date and blank("date_of_drop_off"):
+        parsed, ok = _parse_drop_off_date(raw_date)
+        if not ok:
+            raise HTTPException(status_code=400, detail="Enter the drop-off date as MM-DD-YYYY")
+        updates["date_of_drop_off"] = parsed
+        filled.append("drop-off date")
+
+    notes = (body.notes or "").strip()
+    old_notes = (existing.get("notes") or "").strip()
+    if notes and notes not in old_notes:
+        updates["notes"] = f"{old_notes}\n{notes}" if old_notes else notes
+        filled.append("notes")
+
+    if updates:
+        merged = {**existing, **updates}
+        updates["import_flags"] = _profile_flags(
+            list(existing.get("import_flags") or []), merged, updates
+        )
+        updates["needs_review"] = bool(updates["import_flags"])
+        await db.consignors.update_one({"consignor_id": consignor_id}, {"$set": updates})
+
+    doc = {**existing, **updates}
+    present_phones(doc)
+    doc["active_items"] = await _active_count(db, consignor_id)
+    doc["total_owed"] = await _balance_for(db, consignor_id)
+    doc["filled"] = filled
+    if normalize_role(_u.get("role")) == "retail":
+        _redact_consignor_for_retail(doc)
+    return doc
+
+
 # Bridgewater, MA — prefer nearby streets while someone is typing.
 _ADDRESS_BIAS = "-70.9756,41.9904"
 

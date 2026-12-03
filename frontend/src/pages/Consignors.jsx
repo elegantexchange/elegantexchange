@@ -248,6 +248,67 @@ function readView() {
   return "list";
 }
 
+function missingWords(missing = []) {
+  const words = missing.map((m) => (m === "name" ? "a name" : "contact info"));
+  return words.join(" or ");
+}
+
+function idHintFor(info) {
+  if (info.status === "reserved") return `${info.consignor_id} is reserved for house stock`;
+  if (info.status === "taken") return `${info.consignor_id} belongs to ${info.full_name}`;
+  if (info.status === "incomplete") return "Already on file. You can merge into it below.";
+  return "";
+}
+
+const checkId = (id) =>
+  api.get("/consignors/id-check", { params: { id } }).then((r) => r.data);
+
+/** Shown when the typed ID is already on file: offer to merge, or to move to the next free ID. */
+function IdOnFilePanel({ info, typedName, onUseNext }) {
+  const merge = info.status === "incomplete";
+  const named = merge && info.full_name;
+  const keepsName =
+    named && typedName.trim() && typedName.trim().toLowerCase() !== info.full_name.toLowerCase();
+  const items = info.floor_items || 0;
+  return (
+    <div
+      data-testid="add-consignor-on-file"
+      className="rounded-md border px-3 py-2.5 text-[13px] leading-snug"
+      style={{
+        background: merge ? "var(--ee-magenta-soft)" : "#faf6e9",
+        borderColor: merge ? "#e5c8dc" : "#ead9a8",
+      }}
+    >
+      {merge ? (
+        <>
+          <p className="font-medium text-[var(--ee-ink)]">
+            {named
+              ? `${info.consignor_id} is ${info.full_name}, with no contact info yet`
+              : `${info.consignor_id} is already on file without ${missingWords(info.missing)}`}
+            {items ? ` · ${items} item${items === 1 ? "" : "s"} on the floor` : ""}
+          </p>
+          <p className="mt-1 text-neutral-600">
+            Merging adds what you entered here to that record. Nothing already on file is
+            overwritten{keepsName ? `, so the name stays ${info.full_name}` : ""}.
+          </p>
+        </>
+      ) : (
+        <p className="font-medium text-[var(--ee-ink)]">{idHintFor(info)}.</p>
+      )}
+      {info.next_id ? (
+        <button
+          type="button"
+          data-testid="add-consignor-use-next"
+          onClick={onUseNext}
+          className="mt-1.5 text-[12px] font-medium text-[var(--ee-magenta)] underline underline-offset-2"
+        >
+          {merge ? `New consignor? Use ${info.next_id} instead` : `Use ${info.next_id} instead`}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function AddConsignorDialog({ open, onOpenChange, onCreated }) {
   const [form, setForm] = useState(blankConsignorForm);
   const [busy, setBusy] = useState(false);
@@ -269,6 +330,36 @@ function AddConsignorDialog({ open, onOpenChange, onCreated }) {
     };
   }, [open]);
 
+  // Look the ID up as it's typed, so an incomplete record on file can be merged into
+  // instead of the form failing after everything else has been filled in.
+  const [idCheck, setIdCheck] = useState(null);
+  const typedId = (form.consignor_id || "").trim();
+
+  useEffect(() => {
+    if (!open || !/^\d{4}$/.test(typedId)) {
+      setIdCheck(null);
+      return undefined;
+    }
+    let cancelled = false;
+    const t = setTimeout(() => {
+      checkId(typedId)
+        .then((data) => !cancelled && setIdCheck(data))
+        .catch(() => {});
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [open, typedId]);
+
+  const onFile = idCheck && idCheck.consignor_id === typedId ? idCheck : null;
+  const mergeInto = onFile?.status === "incomplete" ? onFile : null;
+  const blocked = onFile && ["taken", "reserved"].includes(onFile.status) ? onFile : null;
+
+  const useNextId = () => {
+    if (onFile?.next_id) setForm((f) => ({ ...f, consignor_id: onFile.next_id }));
+  };
+
   const save = async (e) => {
     e.preventDefault();
     const built = buildConsignorBody(form);
@@ -276,13 +367,38 @@ function AddConsignorDialog({ open, onOpenChange, onCreated }) {
       toast.error(built.error);
       return;
     }
+    if (blocked) {
+      toast.error(idHintFor(blocked));
+      return;
+    }
     setBusy(true);
     try {
+      if (mergeInto) {
+        const { data } = await api.post(
+          `/consignors/${mergeInto.consignor_id}/fill`,
+          built.body
+        );
+        toast.success(`Merged into ${data.full_name} · ${data.consignor_id}`);
+        onCreated(data);
+        return;
+      }
       const { data } = await api.post("/consignors", built.body);
       toast.success(`Added ${data.full_name} · ${data.consignor_id}`);
       onCreated(data);
     } catch (err) {
-      toast.error(formatApiError(err.response?.data?.detail) || err.message);
+      const detail = formatApiError(err.response?.data?.detail) || err.message;
+      // Someone else took the ID while this form was open: show the merge option.
+      if (/already exists/i.test(detail)) {
+        const fresh = await checkId(built.body.consignor_id).catch(() => null);
+        if (fresh) {
+          setIdCheck(fresh);
+          if (fresh.status === "incomplete") {
+            toast.message(`${fresh.consignor_id} is already on file. You can merge into it.`);
+            return;
+          }
+        }
+      }
+      toast.error(detail);
     } finally {
       setBusy(false);
     }
@@ -307,7 +423,15 @@ function AddConsignorDialog({ open, onOpenChange, onCreated }) {
             payoutMethods={ADD_PAYOUT_METHODS}
             autoFocusId
             idPrefix="add-consignor"
+            idHint={onFile && onFile.status !== "free" ? idHintFor(onFile) : null}
           />
+          {(mergeInto || blocked) && (
+            <IdOnFilePanel
+              info={mergeInto || blocked}
+              typedName={form.full_name}
+              onUseNext={useNextId}
+            />
+          )}
           <DialogFooter>
             <Button
               type="button"
@@ -321,10 +445,14 @@ function AddConsignorDialog({ open, onOpenChange, onCreated }) {
             <Button
               type="submit"
               data-testid="add-consignor-save"
-              disabled={busy}
+              disabled={busy || !!blocked}
               className="ee-btn-label bg-[var(--ee-magenta)] hover:bg-[#6f1655] text-white"
             >
-              {busy ? "Saving…" : "Add consignor"}
+              {busy
+                ? "Saving…"
+                : mergeInto
+                  ? `Merge into ${mergeInto.consignor_id}`
+                  : "Add consignor"}
             </Button>
           </DialogFooter>
         </form>
