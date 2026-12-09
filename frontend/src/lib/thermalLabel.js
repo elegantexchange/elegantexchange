@@ -36,10 +36,15 @@ export const NUDGE_Y = 0;
 /** Type sizes in printer dots (203 per inch). */
 const KICKER_PX = 13;
 const SIZE_PX = 28;
-const PRODUCT_PX = 24;
+const PRODUCT_PX = 26;
 const PRICE_PX = 34;
 const ID_PX = 17;
-const BAR_HEIGHT = 128;
+const BAR_HEIGHT = 84;
+const BAR_GAP = 16;
+const ID_GAP = 8;
+const DESC_PX = 24;
+const DESC_LINE = 26;
+const RULE_GAP = 11;
 /** Weight for the size, product and price values (Montserrat 600 = SemiBold). */
 const VALUE_WEIGHT = 600;
 /** Weight for the small SIZE / PRODUCT / PRICE labels. */
@@ -90,6 +95,33 @@ function fitFont(ctx, text, weight, maxPx, minPx, maxWidth) {
     return `${t}…`;
   }
   return text;
+}
+
+/** Break text into at most `maxLines` lines that fit `maxWidth`, ending the last in … if cut. */
+function wrapLines(ctx, text, px, maxWidth, maxLines) {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = "";
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (ctx.measureText(next).width <= maxWidth || !cur) cur = next;
+    else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) {
+    let last = lines.slice(maxLines - 1).join(" ");
+    while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
+    lines.length = maxLines - 1;
+    lines.push(`${last}…`);
+  }
+  return lines.map((l) => {
+    let t = l;
+    while (t.length > 1 && ctx.measureText(t).width > maxWidth) t = t.slice(0, -1);
+    return t;
+  });
 }
 
 /** Kicker on the left edge, value right-aligned to the right edge. */
@@ -159,7 +191,7 @@ function threshold(ctx) {
  * smooth-edged copy for the screen (same layout, just more pixels). */
 export function drawBackLabel(
   canvas,
-  { size, product, price, itemId },
+  { size, product, price, itemId, color },
   { scale = 1, snap = scale === 1 } = {}
 ) {
   canvas.width = LABEL_PX * scale;
@@ -171,33 +203,47 @@ export function drawBackLabel(
   ctx.save();
   ctx.scale(scale, scale);
 
-  // Stack, top to bottom (offsets from the first row's centre line):
-  // three rows 50 dots apart with a rule between each, then the barcode and SKU.
-  const ROW_GAP = 50;
-  const barGap = 30; // price row centre → top of bars
-  const idGap = 10; // bottom of bars → SKU
-  const top = -SIZE_PX / 2; // first row's text starts half a line above its centre
-  const bottom = ROW_GAP * 2 + barGap + BAR_HEIGHT + idGap + ID_PX;
-  // Centre the whole stack in the bottom 2″ square, below the 1″ blank top.
-  const y0 = BLANK_TOP + Math.round((LABEL_PX - (bottom - top)) / 2 - top);
-
-  // Rows span exactly the width of the barcode bars.
+  // Stack, top to bottom: ITEM (the description, up to two lines), then SIZE,
+  // COLOR (when the item has one) and PRICE rows split by rules, then the
+  // barcode and SKU. The whole stack is centred in the bottom 2″ square.
   const geo = barcodeGeometry(itemId);
   const L = geo ? geo.barLeft : PAD;
   const R = geo ? geo.barRight : LABEL_PX - PAD;
 
-  row(ctx, "Size", size, y0, SIZE_PX, L, R);
-  rule(ctx, y0 + ROW_GAP / 2, L, R);
-  row(ctx, "Product", product, y0 + ROW_GAP, PRODUCT_PX, L, R);
-  rule(ctx, y0 + ROW_GAP * 1.5, L, R);
-  row(ctx, "Price", price, y0 + ROW_GAP * 2, PRICE_PX, L, R);
+  ctx.font = `${VALUE_WEIGHT + 100} ${DESC_PX}px ${FONT}`;
+  const descLines = wrapLines(ctx, String(product || "—"), DESC_PX, R - L, 2);
+  const rows = [
+    ["Size", size, SIZE_PX, 32],
+    ...(color ? [["Color", color, PRODUCT_PX, 32]] : []),
+    ["Price", price, PRICE_PX, 42],
+  ];
+  const itemH = 16 + descLines.length * DESC_LINE;
+  const ruleBlock = RULE_GAP * 2 + RULE_PX;
+  const rowsH = rows.reduce((n, r) => n + ruleBlock + r[3], 0);
+  const total = itemH + rowsH + BAR_GAP + BAR_HEIGHT + ID_GAP + ID_PX;
+  let y = BLANK_TOP + Math.round((LABEL_PX - total) / 2);
 
-  const barTop = y0 + ROW_GAP * 2 + barGap;
+  ctx.textBaseline = "top";
+  ctx.font = `${KICKER_WEIGHT} ${KICKER_PX}px ${FONT}`;
+  spacedText(ctx, "ITEM", L, y, 2);
+  ctx.font = `${VALUE_WEIGHT + 100} ${DESC_PX}px ${FONT}`;
+  descLines.forEach((line, i) => ctx.fillText(line, L, y + 16 + i * DESC_LINE));
+  y += itemH;
+
+  rows.forEach(([kicker, value, px, h]) => {
+    y += RULE_GAP;
+    rule(ctx, y + RULE_PX / 2, L, R);
+    y += RULE_PX + RULE_GAP;
+    row(ctx, kicker, value, y + h / 2, px, L, R);
+    y += h;
+  });
+
+  const barTop = y + BAR_GAP;
   drawBarcode(ctx, geo, barTop, BAR_HEIGHT);
 
   ctx.textBaseline = "top";
   ctx.font = `700 ${ID_PX}px ${FONT}`;
-  spacedText(ctx, String(itemId), LABEL_PX / 2, barTop + BAR_HEIGHT + idGap, 2.5, "center");
+  spacedText(ctx, String(itemId), LABEL_PX / 2, barTop + BAR_HEIGHT + ID_GAP, 2.5, "center");
   ctx.restore();
 
   if (snap) threshold(ctx);

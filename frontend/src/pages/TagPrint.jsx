@@ -79,9 +79,9 @@ export default function TagPrint() {
     (async () => {
       await ensureLabelFonts();
       for (const it of items) {
-        const { product, size } = labelCopy(it);
+        const { product, size, color } = labelCopy(it);
         const blob = await backLabelBlob(
-          { size, product, price: fmtMoney(it.asking_price), itemId: it.item_id },
+          { size, product, color, price: fmtMoney(it.asking_price), itemId: it.item_id },
           { scale: PREVIEW_SCALE }
         );
         urls.push(URL.createObjectURL(blob));
@@ -102,11 +102,12 @@ export default function TagPrint() {
       await ensureLabelFonts();
       const files = await Promise.all(
         items.map(async (it) => {
-          const { product, size } = labelCopy(it);
+          const { product, size, color } = labelCopy(it);
           const blob = await printerLabelBlob(
             {
               size,
               product,
+              color,
               price: fmtMoney(it.asking_price),
               itemId: it.item_id,
             }
@@ -209,7 +210,9 @@ export default function TagPrint() {
   );
 }
 function labelCopy(item) {
+  const description = (item.description || "").trim();
   const category = (item.category || "").trim();
   const size = (item.size || "").trim();
-  return { product: category || "—", size: size || "—" };
+  const color = (item.color || "").trim();
+  return { product: description || category || "—", size: size || "—", color };
 }
