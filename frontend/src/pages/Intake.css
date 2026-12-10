@@ -77,3 +77,10 @@
 
 /* End of shift: centred on the whole screen, with no top bar pushing it down. */
 .ik.ik-done { align-items: center; justify-content: center; gap: 12px; text-align: center; padding: env(safe-area-inset-top) 20px env(safe-area-inset-bottom); box-sizing: border-box; }
+/* Logo, line, then words lift in one after another. */
+@keyframes ik-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.ik-done > * { opacity: 0; animation: ik-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+.ik-done > .ik-logo { animation-delay: 0.1s; }
+.ik-done > .ik-rule { animation-delay: 0.35s; }
+.ik-done > .ik-title { animation-delay: 0.55s; }
+@media (prefers-reduced-motion: reduce) { .ik-done > * { opacity: 1; animation: none; } }
