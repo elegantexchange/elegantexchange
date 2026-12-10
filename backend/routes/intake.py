@@ -1,6 +1,7 @@
-"""Intern intake: PIN sign-in, items waiting for review, admin approve.
+"""Floor intake: PIN sign-in, items waiting for review, admin approve.
 
-Interns are not users. A PIN gets a short-lived token of its own type, which
+A PIN belongs to a team member (linked to their account) or to an intern, who
+has no account and goes by first name. Signing in with it gets a short-lived token of its own type, which
 every other endpoint refuses (see ``get_current_user``). With it, the only thing
 possible is adding an item to ``intake_items``; nothing can be read back.
 Nothing reaches inventory until an admin approves it.
@@ -66,8 +67,11 @@ def _check_pin(pin: str) -> str:
 
 
 class PinCreate(BaseModel):
+    """Either a team member's account (user_id) or an intern's first name."""
+
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    name: str = Field(min_length=1, max_length=40)
+    name: str = Field(default="", max_length=40)
+    user_id: Optional[str] = Field(default=None, min_length=1, max_length=64)
     pin: str = Field(pattern=r"^[0-9]{6}$")
     expires_on: Optional[date] = None
 
@@ -157,6 +161,12 @@ def pin_usable(record: dict | None, today: date | None = None) -> bool:
     return not last_day or last_day >= (today or shop_today()).isoformat()
 
 
+async def _still_on_team(db, record: dict) -> bool:
+    """Removing someone from the team ends their PIN too."""
+    uid = record.get("user_id")
+    return not uid or bool(await db.users.find_one({"id": uid}))
+
+
 def _client_ip(request: Request) -> str:
     """The address the hosting proxy saw. Spoofing it still hits the overall cap."""
     real = (request.headers.get("x-real-ip") or "").strip()
@@ -190,7 +200,12 @@ async def require_intern(request: Request) -> dict:
     if payload.get("type") != TOKEN_TYPE:
         raise HTTPException(status_code=401, detail=SHIFT_OVER)
     record = await request.app.state.db.intake_pins.find_one({"id": payload.get("sub")})
-    if not pin_usable(record) or record.get("version", 1) != payload.get("ver"):
+    db = request.app.state.db
+    if (
+        not pin_usable(record)
+        or record.get("version", 1) != payload.get("ver")
+        or not await _still_on_team(db, record)
+    ):
         raise HTTPException(status_code=401, detail=SHIFT_OVER)
     return record
 
@@ -340,8 +355,12 @@ async def intern_login(body: PinLogin, request: Request):
     if from_here > IP_TRIES or overall > ALL_TRIES:
         await db.intake_attempts.delete_one({"id": attempt["id"]})
         raise HTTPException(status_code=429, detail="Too many tries. Wait a bit, or ask an admin.")
-    for record in await db.intake_pins.find({"active": True}).to_list(50):
-        if verify_password(body.pin, record["pin_hash"]) and pin_usable(record):
+    for record in await db.intake_pins.find({"active": True}).to_list(200):
+        if (
+            verify_password(body.pin, record["pin_hash"])
+            and pin_usable(record)
+            and await _still_on_team(db, record)
+        ):
             await db.intake_attempts.delete_one({"id": attempt["id"]})
             return {"token": _intern_token(record)}
     raise HTTPException(status_code=401, detail="That PIN didn't work")
@@ -372,6 +391,12 @@ async def add_item(body: IntakeCreate, request: Request, intern: dict = Depends(
 # ---------------------------------------------------------------------------
 # Admin: review
 # ---------------------------------------------------------------------------
+
+@router.get("/review/count")
+async def count_waiting(request: Request, _u: dict = Depends(admin_only)):
+    """For the "items to approve" line on Inventory."""
+    return {"waiting": await request.app.state.db.intake_items.count_documents(_open_claim())}
+
 
 @router.get("/review")
 async def list_waiting(request: Request, _u: dict = Depends(admin_only)):
@@ -478,13 +503,15 @@ async def reject(entry_id: str, request: Request, user: dict = Depends(admin_onl
 # Admin: PINs
 # ---------------------------------------------------------------------------
 
-def _public_pin(record: dict) -> dict:
+def _public_pin(record: dict, on_team: bool = True) -> dict:
     return {
         "id": record["id"],
         "name": record["name"],
+        "user_id": record.get("user_id"),
+        "on_team": on_team,
         "active": bool(record.get("active")),
         "expires_on": record.get("expires_on"),
-        "usable": pin_usable(record),
+        "usable": on_team and pin_usable(record),
     }
 
 
@@ -495,18 +522,31 @@ async def _pin_taken(db, pin: str, but_not: str = "") -> bool:
 
 @router.get("/pins")
 async def list_pins(request: Request, _u: dict = Depends(admin_only)):
-    records = await request.app.state.db.intake_pins.find({}).sort("name", 1).to_list(200)
-    return [_public_pin(r) for r in records]
+    db = request.app.state.db
+    records = await db.intake_pins.find({}).sort("name", 1).to_list(200)
+    return [_public_pin(r, await _still_on_team(db, r)) for r in records]
 
 
 @router.post("/pins")
 async def create_pin(body: PinCreate, request: Request, _u: dict = Depends(admin_only)):
     db = request.app.state.db
+    name = body.name
+    if body.user_id:
+        user = await db.users.find_one({"id": body.user_id})
+        if not user:
+            raise HTTPException(status_code=404, detail="That team member wasn't found")
+        if await db.intake_pins.find_one({"user_id": body.user_id}):
+            raise HTTPException(status_code=400, detail="They already have a PIN")
+        words = (user.get("name") or user.get("email") or "").split()
+        name = words[0][:40] if words else "Team"
+    if not name:
+        raise HTTPException(status_code=400, detail="Add a first name")
     if await _pin_taken(db, body.pin):
         raise HTTPException(status_code=400, detail="Pick a different PIN")
     record = {
         "id": str(uuid.uuid4()),
-        "name": body.name,
+        "name": name,
+        "user_id": body.user_id,
         "pin_hash": hash_password(body.pin),
         "active": True,
         "expires_on": body.expires_on.isoformat() if body.expires_on else None,

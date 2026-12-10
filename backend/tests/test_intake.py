@@ -299,3 +299,31 @@ def test_house_stock_id_is_treated_as_the_shop(shop):
 )
 def test_tag_line(fields, line):
     assert intake.describe(fields) == line
+
+
+def test_team_member_pin_uses_first_name_and_ends_when_they_leave(shop):
+    shop.run(shop.db.users.update_one, {"id": "r1"}, {"$set": {"name": "Sam Rivera"}})
+    res = shop.client.post("/api/intake/pins", json={"user_id": "r1", "pin": "482915"}, headers=shop.staff())
+    assert res.status_code == 200 and res.json()["name"] == "Sam"
+    again = shop.client.post("/api/intake/pins", json={"user_id": "r1", "pin": "730164"}, headers=shop.staff())
+    assert again.status_code == 400
+    phone = shop.intern()
+    shop.run(shop.db.users.delete_one, {"id": "r1"})
+    assert shop.save(phone).status_code == 401
+    assert shop.sign_in().status_code == 401
+    listed = shop.client.get("/api/intake/pins", headers=shop.staff()).json()
+    assert listed[0]["on_team"] is False and listed[0]["usable"] is False
+
+
+def test_pin_needs_a_person(shop):
+    assert shop.client.post("/api/intake/pins", json={"pin": "482915"}, headers=shop.staff()).status_code == 400
+    ghost = shop.client.post("/api/intake/pins", json={"user_id": "nobody", "pin": "482915"}, headers=shop.staff())
+    assert ghost.status_code == 404
+
+
+def test_waiting_count_is_admin_only(shop):
+    shop.make_pin()
+    shop.save(shop.intern())
+    assert shop.client.get("/api/intake/review/count", headers=shop.staff()).json() == {"waiting": 1}
+    assert shop.client.get("/api/intake/review/count", headers=shop.staff("m1", "manager")).status_code == 403
+    assert shop.client.get("/api/intake/review/count", headers=shop.intern()).status_code == 401

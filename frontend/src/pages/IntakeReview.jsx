@@ -1,5 +1,6 @@
-/** Admin only: check what interns entered, then add it to inventory. Manage their PINs. */
+/** Admin only: check what was entered on the floor, then add it to inventory. Manage PINs. */
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, fmtDate, fmtMoney, formatApiError } from "@/lib/api";
 import { CATEGORIES, CONDITIONS } from "@/lib/brand";
 import PageHeader from "@/components/PageHeader";
@@ -150,60 +151,109 @@ function ReviewCard({ row, onChanged }) {
   );
 }
 
-function PinRow({ record, onChanged }) {
-  const [pin, setPin] = useState(null);
+function PinForm({ label, withName, onSave, onCancel }) {
+  const [form, setForm] = useState({ name: "", pin: "", expires_on: "" });
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const ready = form.pin.length === 6 && (!withName || form.name.trim());
+  const submit = async (e) => {
+    e.preventDefault();
+    if (await onSave(form)) setForm({ name: "", pin: "", expires_on: "" });
+  };
+  return (
+    <form onSubmit={submit} className="w-full grid grid-cols-2 gap-2 items-end">
+      {withName ? (
+        <label className={`${small} col-span-2`}>
+          First name
+          <Input className="mt-1 normal-case tracking-normal font-normal" maxLength={40} value={form.name} onChange={set("name")} />
+        </label>
+      ) : null}
+      <label className={small}>
+        6-digit PIN
+        <Input
+          autoFocus={!withName} className="mt-1 tracking-normal font-normal" inputMode="numeric" maxLength={6} autoComplete="off"
+          value={form.pin} onChange={(e) => setForm((f) => ({ ...f, pin: e.target.value.replace(/\D/g, "") }))}
+        />
+      </label>
+      <label className={small}>
+        Last day (optional)
+        <Input type="date" className="mt-1 normal-case tracking-normal font-normal" value={form.expires_on} onChange={set("expires_on")} />
+      </label>
+      <div className="col-span-2 flex gap-2 justify-end">
+        {onCancel ? <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button> : null}
+        <Button type="submit" disabled={!ready} className={primary}>{label}</Button>
+      </div>
+    </form>
+  );
+}
+
+function PinRow({ name, record, onAdd, onChanged }) {
+  const [editing, setEditing] = useState(false);
+  const [pin, setPin] = useState("");
   const update = async (changes, done) => {
     try {
       await api.patch(`/intake/pins/${record.id}`, changes);
       toast.success(done);
-      setPin(null);
+      setEditing(false);
+      setPin("");
       await onChanged();
     } catch (e) {
       toast.error(errorText(e));
     }
   };
+  const status = !record
+    ? "No PIN yet"
+    : record.usable ? "Can sign in" : !record.on_team ? "No longer on the team" : record.active ? "Last day has passed" : "Switched off";
   return (
-    <li className="py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+    <li className="py-3 flex flex-wrap items-center gap-x-3 gap-y-2">
       <div className="min-w-0 mr-auto">
-        <div className="text-[14px] font-medium break-words">{record.name}</div>
-        <div className="text-[12px] text-neutral-500">
-          {record.usable ? "Can sign in" : record.active ? "Last day has passed" : "Switched off"}
-        </div>
+        <div className="text-[14px] font-medium break-words">{name}</div>
+        <div className="text-[12px] text-neutral-500">{status}</div>
       </div>
-      <label className="flex items-center gap-2 text-[12px] text-neutral-600">
-        Last day
-        <Input
-          type="date" className="w-[175px]" defaultValue={record.expires_on || ""}
-          onBlur={(e) => {
-            const day = e.target.value || null;
-            if (day !== (record.expires_on || null)) update({ expires_on: day }, "Last day saved");
-          }}
-        />
-      </label>
-      {pin === null ? (
-        <Button variant="outline" onClick={() => setPin("")}>New PIN</Button>
+      {!record ? (
+        editing ? null : <Button variant="outline" onClick={() => setEditing(true)}>Set PIN</Button>
       ) : (
-        <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); update({ pin }, "PIN changed"); }}>
-          <Input autoFocus className="w-[110px]" inputMode="numeric" maxLength={6} placeholder="6 digits" aria-label={`New PIN for ${record.name}`} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
-          <Button type="submit" disabled={pin.length !== 6} className={primary}>Save</Button>
-          <Button type="button" variant="ghost" onClick={() => setPin(null)}>Cancel</Button>
-        </form>
+        <>
+          {editing ? null : <Button variant="outline" onClick={() => setEditing(true)}>New PIN</Button>}
+          <Switch
+            checked={record.active} aria-label={`${name} can sign in`}
+            onCheckedChange={(active) => update({ active }, active ? "Switched on" : "Switched off and signed out")}
+          />
+          <label className="w-full flex items-center justify-between gap-2 text-[12px] text-neutral-600">
+            Last day
+            <Input
+              type="date" className="w-[175px]" defaultValue={record.expires_on || ""}
+              onBlur={(e) => {
+                const day = e.target.value || null;
+                if (day !== (record.expires_on || null)) update({ expires_on: day }, "Last day saved");
+              }}
+            />
+          </label>
+        </>
       )}
-      <Switch
-        checked={record.active} aria-label={`${record.name} can sign in`}
-        onCheckedChange={(active) => update({ active }, active ? "Switched on" : "Switched off and signed out")}
-      />
+      {editing && !record ? (
+        <PinForm label="Save PIN" onCancel={() => setEditing(false)} onSave={onAdd} />
+      ) : null}
+      {editing && record ? (
+        <form className="w-full flex items-center justify-end gap-2" onSubmit={(e) => { e.preventDefault(); update({ pin }, "PIN changed"); }}>
+          <Input autoFocus className="w-[110px]" inputMode="numeric" maxLength={6} placeholder="6 digits" aria-label={`New PIN for ${name}`} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+          <Button type="submit" disabled={pin.length !== 6} className={primary}>Save</Button>
+          <Button type="button" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+        </form>
+      ) : null}
     </li>
   );
 }
 
+const firstName = (person) => (person.name || person.email || "").split(" ")[0];
+
 function Pins() {
   const [pins, setPins] = useState([]);
-  const [form, setForm] = useState({ name: "", pin: "", expires_on: "" });
+  const [team, setTeam] = useState([]);
   const load = useCallback(async () => {
     try {
-      const { data } = await api.get("/intake/pins");
-      setPins(data);
+      const [p, u] = await Promise.all([api.get("/intake/pins"), api.get("/auth/users")]);
+      setPins(p.data);
+      setTeam([...u.data].sort((a, b) => firstName(a).localeCompare(firstName(b))));
     } catch (e) {
       toast.error(errorText(e));
     }
@@ -212,43 +262,52 @@ function Pins() {
     load();
   }, [load]);
 
-  const add = async (e) => {
-    e.preventDefault();
+  const add = async (body) => {
     try {
-      await api.post("/intake/pins", { name: form.name, pin: form.pin, expires_on: form.expires_on || null });
-      setForm({ name: "", pin: "", expires_on: "" });
+      await api.post("/intake/pins", { ...body, expires_on: body.expires_on || null });
       toast.success("PIN added");
       await load();
+      return true;
     } catch (err) {
       toast.error(errorText(err));
+      return false;
     }
   };
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const link = `${window.location.origin}/floor`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success("Link copied");
+    } catch {
+      toast.message(link);
+    }
+  };
+
+  const others = pins.filter((p) => !p.user_id || !p.on_team);
+  const list = "divide-y divide-[var(--ee-sidebar-border)]";
 
   return (
     <section className={card} aria-labelledby="intake-pins">
-      <h2 id="intake-pins" className="ee-section-header text-lg">Intern PINs</h2>
+      <h2 id="intake-pins" className="ee-section-header text-lg">Team PINs</h2>
       <p className="text-[12px] text-neutral-500">
-        Interns sign in at <span className="break-all">{window.location.origin}/floor</span>. A PIN only lets them add items.
+        Everyone adds items with their own PIN. Switch it off when someone leaves.
       </p>
-      <ul className="divide-y divide-[var(--ee-sidebar-border)]">
-        {pins.map((p) => <PinRow key={p.id} record={p} onChanged={load} />)}
+      <Button type="button" variant="outline" onClick={copy}>Copy sign-in link</Button>
+      <h3 className={`${small} pt-2`}>Team</h3>
+      <ul className={list}>
+        {team.map((person) => (
+          <PinRow
+            key={person.id} name={firstName(person)} record={pins.find((p) => p.user_id === person.id)}
+            onAdd={({ pin, expires_on }) => add({ user_id: person.id, pin, expires_on })} onChanged={load}
+          />
+        ))}
       </ul>
-      <form onSubmit={add} className="grid grid-cols-1 sm:grid-cols-[1fr_130px_160px_auto] gap-3 items-end">
-        <div>
-          <Label htmlFor="pin-name" className={small}>Intern's name</Label>
-          <Input id="pin-name" className="mt-1" maxLength={40} value={form.name} onChange={set("name")} />
-        </div>
-        <div>
-          <Label htmlFor="pin-code" className={small}>6-digit PIN</Label>
-          <Input id="pin-code" className="mt-1" inputMode="numeric" maxLength={6} autoComplete="off" value={form.pin} onChange={(e) => setForm((f) => ({ ...f, pin: e.target.value.replace(/\D/g, "") }))} />
-        </div>
-        <div>
-          <Label htmlFor="pin-last" className={small}>Last day (optional)</Label>
-          <Input id="pin-last" type="date" className="mt-1" value={form.expires_on} onChange={set("expires_on")} />
-        </div>
-        <Button type="submit" disabled={!form.name.trim() || form.pin.length !== 6} className={primary}>Add PIN</Button>
-      </form>
+      <h3 className={`${small} pt-2`}>Interns</h3>
+      <ul className={list}>
+        {others.map((p) => <PinRow key={p.id} name={p.name} record={p} onChanged={load} />)}
+      </ul>
+      <PinForm label="Add intern" withName onSave={add} />
     </section>
   );
 }
@@ -269,18 +328,25 @@ export default function IntakeReview() {
   }, [load]);
 
   return (
-    <div className="px-4 sm:px-6 md:px-10 py-6 md:py-8 space-y-4 min-w-0 max-w-4xl">
+    <div className="px-4 sm:px-6 md:px-10 py-6 md:py-8 space-y-4 min-w-0 max-w-6xl">
+      <Link to="/inventory" className="inline-block text-[13px] font-medium text-[var(--ee-magenta)] hover:underline">← Inventory</Link>
       <PageHeader
         title="Intake review"
         testid="intake-review-title"
         subtitle={rows ? `${rows.length} waiting` : "Loading…"}
         actions={<Button variant="outline" onClick={load}>Refresh</Button>}
       />
-      {rows?.length === 0 ? <div className={`${card} text-[13px] text-neutral-500`}>Nothing is waiting for review.</div> : null}
-      <ul className="space-y-3">
-        {(rows || []).map((row) => <ReviewCard key={row.id} row={row} onChanged={load} />)}
-      </ul>
-      <Pins />
+      {/* Wide screens: items on the left, PINs alongside. Otherwise stacked, two items across on landscape tablets. */}
+      <div className="grid gap-4 items-start xl:grid-cols-[minmax(0,1fr)_380px]">
+        {rows?.length === 0 ? (
+          <div className={`${card} text-[13px] text-neutral-500`}>Nothing is waiting for review.</div>
+        ) : (
+          <ul className="grid gap-3 items-start lg:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+            {(rows || []).map((row) => <ReviewCard key={row.id} row={row} onChanged={load} />)}
+          </ul>
+        )}
+        <Pins />
+      </div>
     </div>
   );
 }

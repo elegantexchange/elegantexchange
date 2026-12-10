@@ -52,6 +52,7 @@ import DateField, { retainDatePopover } from "@/components/DateField";
 import ItemScanDialog from "@/components/ItemScanDialog";
 import ItemMediaGallery from "@/components/ItemMediaGallery";
 import { useAuth } from "@/context/AuthContext";
+import IntakeBanner from "@/components/IntakeBanner";
 import { isManagerOrAdmin, roleOf } from "@/lib/auth";
 
 /** Scan stays wired up; the header button is off until the team turns it back on. */
@@ -1757,6 +1758,7 @@ export default function Inventory() {
             />
           </div>
         </div>
+        <IntakeBanner />
         <div className="flex flex-col sm:flex-row gap-2 sm:items-center min-w-0">
           <div className="relative w-full min-w-0 flex-1">
             <Search
@@ -2365,7 +2367,7 @@ export default function Inventory() {
                 ))}
               </div>
 
-              <div className={`mt-8 flex flex-wrap gap-2 md:items-center ${isDuplicate(focused) ? "" : "md:flex-nowrap"}`}>
+              <div className="mt-8 flex flex-wrap gap-2 md:items-center">
                 <Button
                   type="button"
                   data-testid="inventory-edit-btn"
