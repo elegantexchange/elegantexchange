@@ -136,11 +136,6 @@ def test_switching_a_pin_off_signs_the_phone_out(shop):
     assert shop.sign_in().status_code == 401
 
 
-def test_pin_stops_working_after_its_last_day(shop):
-    shop.make_pin(expires_on=(shop_today() - timedelta(days=1)).isoformat())
-    assert shop.sign_in().status_code == 401
-
-
 def test_wrong_guesses_lock_sign_in_even_for_the_right_pin(shop):
     shop.make_pin()
     for _ in range(intake.IP_TRIES):

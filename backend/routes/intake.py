@@ -73,7 +73,6 @@ class PinCreate(BaseModel):
     name: str = Field(default="", max_length=40)
     user_id: Optional[str] = Field(default=None, min_length=1, max_length=64)
     pin: str = Field(pattern=r"^[0-9]{6}$")
-    expires_on: Optional[date] = None
 
     _pin = field_validator("pin")(_check_pin)
 
@@ -83,7 +82,6 @@ class PinUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=40)
     pin: Optional[str] = Field(default=None, pattern=r"^[0-9]{6}$")
     active: Optional[bool] = None
-    expires_on: Optional[date] = None
 
     @field_validator("pin")
     @classmethod
@@ -154,11 +152,8 @@ FIELD_NAMES = tuple(IntakeFields.model_fields)
 # Helpers
 # ---------------------------------------------------------------------------
 
-def pin_usable(record: dict | None, today: date | None = None) -> bool:
-    if not record or not record.get("active"):
-        return False
-    last_day = record.get("expires_on")
-    return not last_day or last_day >= (today or shop_today()).isoformat()
+def pin_usable(record: dict | None) -> bool:
+    return bool(record and record.get("active"))
 
 
 async def _still_on_team(db, record: dict) -> bool:
@@ -510,7 +505,6 @@ def _public_pin(record: dict, on_team: bool = True) -> dict:
         "user_id": record.get("user_id"),
         "on_team": on_team,
         "active": bool(record.get("active")),
-        "expires_on": record.get("expires_on"),
         "usable": on_team and pin_usable(record),
     }
 
@@ -549,7 +543,6 @@ async def create_pin(body: PinCreate, request: Request, _u: dict = Depends(admin
         "user_id": body.user_id,
         "pin_hash": hash_password(body.pin),
         "active": True,
-        "expires_on": body.expires_on.isoformat() if body.expires_on else None,
         "version": 1,
         "created_at": _now().isoformat(),
     }
@@ -564,14 +557,11 @@ async def update_pin(pin_id: str, body: PinUpdate, request: Request, _u: dict = 
     record = await db.intake_pins.find_one({"id": pin_id})
     if not record:
         raise HTTPException(status_code=404, detail="PIN not found")
-    sent = body.model_fields_set
     changes: dict = {}
     if body.name:
         changes["name"] = body.name
     if body.active is not None:
         changes["active"] = body.active
-    if "expires_on" in sent:
-        changes["expires_on"] = body.expires_on.isoformat() if body.expires_on else None
     if body.pin:
         if await _pin_taken(db, body.pin, but_not=pin_id):
             raise HTTPException(status_code=400, detail="Pick a different PIN")

@@ -151,93 +151,70 @@ function ReviewCard({ row, onChanged }) {
   );
 }
 
-function PinForm({ label, withName, onSave, onCancel }) {
-  const [form, setForm] = useState({ name: "", pin: "", expires_on: "" });
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
-  const ready = form.pin.length === 6 && (!withName || form.name.trim());
+const digits = (value) => value.replace(/\D/g, "");
+
+/** First name and PIN: how an intern is added. Team members only need a PIN. */
+function AddIntern({ onSave }) {
+  const [form, setForm] = useState({ name: "", pin: "" });
   const submit = async (e) => {
     e.preventDefault();
-    if (await onSave(form)) setForm({ name: "", pin: "", expires_on: "" });
+    if (await onSave(form)) setForm({ name: "", pin: "" });
   };
   return (
-    <form onSubmit={submit} className="w-full grid grid-cols-2 gap-2 items-end">
-      {withName ? (
-        <label className={`${small} col-span-2`}>
-          First name
-          <Input className="mt-1 normal-case tracking-normal font-normal" maxLength={40} value={form.name} onChange={set("name")} />
-        </label>
-      ) : null}
+    <form onSubmit={submit} className="grid grid-cols-2 gap-2 items-end">
+      <label className={small}>
+        First name
+        <Input className="mt-1 normal-case tracking-normal font-normal text-foreground" maxLength={40} value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+      </label>
       <label className={small}>
         6-digit PIN
-        <Input
-          autoFocus={!withName} className="mt-1 tracking-normal font-normal" inputMode="numeric" maxLength={6} autoComplete="off"
-          value={form.pin} onChange={(e) => setForm((f) => ({ ...f, pin: e.target.value.replace(/\D/g, "") }))}
-        />
+        <Input className="mt-1 tracking-normal font-normal text-foreground" inputMode="numeric" maxLength={6} autoComplete="off" value={form.pin} onChange={(e) => setForm((f) => ({ ...f, pin: digits(e.target.value) }))} />
       </label>
-      <label className={small}>
-        Last day (optional)
-        <Input type="date" className="mt-1 normal-case tracking-normal font-normal" value={form.expires_on} onChange={set("expires_on")} />
-      </label>
-      <div className="col-span-2 flex gap-2 justify-end">
-        {onCancel ? <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button> : null}
-        <Button type="submit" disabled={!ready} className={primary}>{label}</Button>
-      </div>
+      <Button type="submit" disabled={!form.name.trim() || form.pin.length !== 6} className={`${primary} col-span-2`}>Add intern</Button>
     </form>
   );
 }
 
 function PinRow({ name, record, onAdd, onChanged }) {
-  const [editing, setEditing] = useState(false);
-  const [pin, setPin] = useState("");
+  const [pin, setPin] = useState(null);
   const update = async (changes, done) => {
     try {
       await api.patch(`/intake/pins/${record.id}`, changes);
       toast.success(done);
-      setEditing(false);
-      setPin("");
+      setPin(null);
       await onChanged();
     } catch (e) {
       toast.error(errorText(e));
     }
   };
+  const save = async (e) => {
+    e.preventDefault();
+    if (record) await update({ pin }, "PIN changed");
+    else if (await onAdd(pin)) setPin(null);
+  };
   const status = !record
     ? "No PIN yet"
-    : record.usable ? "Can sign in" : !record.on_team ? "No longer on the team" : record.active ? "Last day has passed" : "Switched off";
+    : record.usable ? "Can sign in" : !record.on_team ? "No longer on the team" : "Switched off";
   return (
     <li className="py-3 flex flex-wrap items-center gap-x-3 gap-y-2">
       <div className="min-w-0 mr-auto">
         <div className="text-[14px] font-medium break-words">{name}</div>
         <div className="text-[12px] text-neutral-500">{status}</div>
       </div>
-      {!record ? (
-        editing ? null : <Button variant="outline" onClick={() => setEditing(true)}>Set PIN</Button>
-      ) : (
-        <>
-          {editing ? null : <Button variant="outline" onClick={() => setEditing(true)}>New PIN</Button>}
-          <Switch
-            checked={record.active} aria-label={`${name} can sign in`}
-            onCheckedChange={(active) => update({ active }, active ? "Switched on" : "Switched off and signed out")}
-          />
-          <label className="w-full flex items-center justify-between gap-2 text-[12px] text-neutral-600">
-            Last day
-            <Input
-              type="date" className="w-[175px]" defaultValue={record.expires_on || ""}
-              onBlur={(e) => {
-                const day = e.target.value || null;
-                if (day !== (record.expires_on || null)) update({ expires_on: day }, "Last day saved");
-              }}
-            />
-          </label>
-        </>
-      )}
-      {editing && !record ? (
-        <PinForm label="Save PIN" onCancel={() => setEditing(false)} onSave={onAdd} />
+      {pin === null ? (
+        <Button variant="outline" onClick={() => setPin("")}>{record ? "New PIN" : "Set PIN"}</Button>
       ) : null}
-      {editing && record ? (
-        <form className="w-full flex items-center justify-end gap-2" onSubmit={(e) => { e.preventDefault(); update({ pin }, "PIN changed"); }}>
-          <Input autoFocus className="w-[110px]" inputMode="numeric" maxLength={6} placeholder="6 digits" aria-label={`New PIN for ${name}`} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+      {record ? (
+        <Switch
+          checked={record.active} aria-label={`${name} can sign in`}
+          onCheckedChange={(active) => update({ active }, active ? "Switched on" : "Switched off and signed out")}
+        />
+      ) : null}
+      {pin !== null ? (
+        <form className="w-full flex items-center justify-end gap-2" onSubmit={save}>
+          <Input autoFocus className="w-[110px]" inputMode="numeric" maxLength={6} autoComplete="off" placeholder="6 digits" aria-label={`PIN for ${name}`} value={pin} onChange={(e) => setPin(digits(e.target.value))} />
           <Button type="submit" disabled={pin.length !== 6} className={primary}>Save</Button>
-          <Button type="button" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+          <Button type="button" variant="ghost" onClick={() => setPin(null)}>Cancel</Button>
         </form>
       ) : null}
     </li>
@@ -264,7 +241,7 @@ function Pins() {
 
   const add = async (body) => {
     try {
-      await api.post("/intake/pins", { ...body, expires_on: body.expires_on || null });
+      await api.post("/intake/pins", body);
       toast.success("PIN added");
       await load();
       return true;
@@ -299,7 +276,7 @@ function Pins() {
         {team.map((person) => (
           <PinRow
             key={person.id} name={firstName(person)} record={pins.find((p) => p.user_id === person.id)}
-            onAdd={({ pin, expires_on }) => add({ user_id: person.id, pin, expires_on })} onChanged={load}
+            onAdd={(pin) => add({ user_id: person.id, pin })} onChanged={load}
           />
         ))}
       </ul>
@@ -307,7 +284,7 @@ function Pins() {
       <ul className={list}>
         {others.map((p) => <PinRow key={p.id} name={p.name} record={p} onChanged={load} />)}
       </ul>
-      <PinForm label="Add intern" withName onSave={add} />
+      <AddIntern onSave={add} />
     </section>
   );
 }
