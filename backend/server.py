@@ -28,6 +28,7 @@ from routes.admin import router as admin_router
 from routes.settings import router as settings_router
 from routes.drop_offs import router as drop_offs_router
 from routes.appointments import router as appointments_router
+from routes.intake import router as intake_router, ensure_indexes as ensure_intake_indexes
 from seed import seed_admin, seed_demo
 
 
@@ -110,6 +111,7 @@ async def _boot_mongo(app: FastAPI) -> None:
                 await db.appointments.create_index("id", unique=True)
                 await db.appointments.create_index([("status", 1), ("starts_utc", 1)])
                 await db.google_oauth_state.create_index("created_at", expireAfterSeconds=900)
+                await ensure_intake_indexes(db)
             except Exception as e:
                 logger.warning("Index setup warning: %s", e)
 
@@ -249,6 +251,7 @@ for r in (
     settings_router,
     drop_offs_router,
     appointments_router,
+    intake_router,
 ):
     app.include_router(r)
 

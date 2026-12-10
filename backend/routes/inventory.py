@@ -356,11 +356,15 @@ async def list_inventory(request: Request, _u: dict = Depends(get_current_user))
     return items
 
 
-@router.post("")
-async def create_item(
-    body: InventoryItemCreate, request: Request, _u: dict = Depends(get_current_user)
-):
-    db = request.app.state.db
+async def insert_inventory_item(
+    db,
+    body: InventoryItemCreate,
+    *,
+    operator_name: str = "",
+    created_by: str = "",
+    extra: dict | None = None,
+) -> dict:
+    """Add one piece to inventory. Shared by the staff form and intake approval."""
     date_in = body.date_in or _today_iso()
     if body.is_house:
         # Boutique-owned piece: HOUSE-nn ids, no consignor record.
@@ -405,14 +409,27 @@ async def create_item(
         "is_house": house,
         "ownership": "house" if house else "consignor",
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "operator_name": operator_from_request(request),
-        "created_by": _u.get("email") or "",
+        "operator_name": operator_name,
+        "created_by": created_by,
         "tags_printed": False,
+        **(extra or {}),
     }
     await db.inventory.insert_one(doc)
     doc.pop("_id", None)
     present_house_item(doc)
     return doc
+
+
+@router.post("")
+async def create_item(
+    body: InventoryItemCreate, request: Request, _u: dict = Depends(get_current_user)
+):
+    return await insert_inventory_item(
+        request.app.state.db,
+        body,
+        operator_name=operator_from_request(request),
+        created_by=_u.get("email") or "",
+    )
 
 
 @router.post("/batch")

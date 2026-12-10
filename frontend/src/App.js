@@ -17,6 +17,8 @@ import Settings from "@/pages/Settings";
 import TourPreview from "@/pages/TourPreview";
 import TagPrint from "@/pages/TagPrint";
 import TagPrintThermal from "@/pages/TagPrintThermal";
+import Intake from "@/pages/Intake";
+import IntakeReview from "@/pages/IntakeReview";
 import DropOffClient from "@/pages/DropOffClient";
 import DropOffAssess from "@/pages/DropOffAssess";
 import DropOffTypeformConcepts from "@/pages/DropOffTypeformConcepts";
@@ -89,6 +91,8 @@ function App() {
               path="/onboarding-preview"
               element={<OnboardingRoute preview />}
             />
+            {/* Interns, signed in by PIN only — no staff chrome */}
+            <Route path="/intake" element={<Intake />} />
             <Route path="/print/tags" element={<TagPrint />} />
             <Route path="/print/tags/thermal" element={<TagPrintThermal />} />
             {/* Client iPad Typeform — outside staff chrome / welcome splash */}
@@ -107,6 +111,14 @@ function App() {
               <Route path="/consignors/:id" element={<ConsignorDetail />} />
               <Route path="/inventory" element={<Inventory />} />
               <Route path="/sales" element={<Sales />} />
+              <Route
+                path="/intake-review"
+                element={
+                  <RoleGate roles={["admin"]}>
+                    <IntakeReview />
+                  </RoleGate>
+                }
+              />
               <Route path="/appointments" element={<Appointments />} />
               <Route
                 path="/payouts"

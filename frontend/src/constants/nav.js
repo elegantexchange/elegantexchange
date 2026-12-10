@@ -1,6 +1,7 @@
 import {
   LayoutDashboard,
   CalendarClock,
+  ClipboardCheck,
   Users,
   Package,
   Receipt,
@@ -22,6 +23,13 @@ export const NAV_SECTIONS = [
         testid: "nav-appointments",
       },
       { to: "/inventory", label: "Inventory", icon: Package, testid: "nav-inventory" },
+      {
+        to: "/intake-review",
+        label: "Intake review",
+        icon: ClipboardCheck,
+        testid: "nav-intake-review",
+        roles: ["admin"],
+      },
       { to: "/sales", label: "Sales", icon: Receipt, testid: "nav-sales" },
     ],
   },
