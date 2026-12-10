@@ -8,6 +8,7 @@ Nothing reaches inventory until an admin approves it.
 """
 from __future__ import annotations
 
+import os
 import re
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -521,6 +522,19 @@ async def list_pins(request: Request, _u: dict = Depends(admin_only)):
     return [_public_pin(r, await _still_on_team(db, r)) for r in records]
 
 
+OWNER_NAME = os.environ.get("ADMIN_NAME", "Youseline")
+SHOP_EMAIL = os.environ.get("ADMIN_EMAIL", "shop@elegantexchange.co").lower()
+_PLACEHOLDER_NAMES = {"", "owner", "admin", "boutique"}
+
+
+def team_first_name(user: dict) -> str:
+    """First name for a team PIN; the shop login and placeholder names are the owner."""
+    name = (user.get("name") or "").strip()
+    if (user.get("email") or "").lower() == SHOP_EMAIL or name.lower() in _PLACEHOLDER_NAMES:
+        return OWNER_NAME
+    return name.split()[0][:40]
+
+
 @router.post("/pins")
 async def create_pin(body: PinCreate, request: Request, _u: dict = Depends(admin_only)):
     db = request.app.state.db
@@ -531,8 +545,7 @@ async def create_pin(body: PinCreate, request: Request, _u: dict = Depends(admin
             raise HTTPException(status_code=404, detail="That team member wasn't found")
         if await db.intake_pins.find_one({"user_id": body.user_id}):
             raise HTTPException(status_code=400, detail="They already have a PIN")
-        words = (user.get("name") or user.get("email") or "").split()
-        name = words[0][:40] if words else "Team"
+        name = team_first_name(user)
     if not name:
         raise HTTPException(status_code=400, detail="Add a first name")
     if await _pin_taken(db, body.pin):

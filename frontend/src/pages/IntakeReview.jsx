@@ -170,7 +170,7 @@ function AddIntern({ onSave }) {
         6-digit PIN
         <Input className="mt-1 tracking-normal font-normal text-foreground" inputMode="numeric" maxLength={6} autoComplete="off" value={form.pin} onChange={(e) => setForm((f) => ({ ...f, pin: digits(e.target.value) }))} />
       </label>
-      <Button type="submit" disabled={!form.name.trim() || form.pin.length !== 6} className={`${primary} col-span-2`}>Add intern</Button>
+      <Button type="submit" disabled={!form.name.trim() || form.pin.length !== 6} className={`${primary} col-span-2`}>Add to floor</Button>
     </form>
   );
 }
@@ -221,7 +221,17 @@ function PinRow({ name, record, onAdd, onChanged }) {
   );
 }
 
-const firstName = (person) => (person.name || person.email || "").split(" ")[0];
+// Same rule as the server: the shop login and placeholder names are the owner.
+const OWNER = "Youseline";
+const SHOP_EMAIL = "shop@elegantexchange.co";
+// Built-in test logins, kept off the team list.
+const HIDDEN = new Set(["staff@elegantexchange.co", "manager@elegantexchange.co"]);
+const isOwner = (person) => {
+  const name = (person.name || "").trim().toLowerCase();
+  return (person.email || "").toLowerCase() === SHOP_EMAIL || ["", "owner", "admin", "boutique"].includes(name);
+};
+const firstName = (person) => (isOwner(person) ? OWNER : person.name.trim().split(" ")[0]);
+const teamOrder = (a, b) => isOwner(b) - isOwner(a) || firstName(a).localeCompare(firstName(b));
 
 function Pins() {
   const [pins, setPins] = useState([]);
@@ -230,7 +240,7 @@ function Pins() {
     try {
       const [p, u] = await Promise.all([api.get("/intake/pins"), api.get("/auth/users")]);
       setPins(p.data);
-      setTeam([...u.data].sort((a, b) => firstName(a).localeCompare(firstName(b))));
+      setTeam(u.data.filter((person) => !HIDDEN.has((person.email || "").toLowerCase())).sort(teamOrder));
     } catch (e) {
       toast.error(errorText(e));
     }
@@ -280,7 +290,7 @@ function Pins() {
           />
         ))}
       </ul>
-      <h3 className={`${small} pt-2`}>Interns</h3>
+      <h3 className={`${small} pt-2`}>Floor</h3>
       <ul className={list}>
         {others.map((p) => <PinRow key={p.id} name={p.name} record={p} onChanged={load} />)}
       </ul>

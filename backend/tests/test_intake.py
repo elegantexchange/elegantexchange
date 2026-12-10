@@ -310,6 +310,13 @@ def test_team_member_pin_uses_first_name_and_ends_when_they_leave(shop):
     assert listed[0]["on_team"] is False and listed[0]["usable"] is False
 
 
+@pytest.mark.parametrize("change", [{"name": "owner"}, {"name": "", "email": "shop@elegantexchange.co"}])
+def test_shop_login_pin_is_named_for_the_owner(shop, change):
+    shop.run(shop.db.users.update_one, {"id": "r1"}, {"$set": change})
+    res = shop.client.post("/api/intake/pins", json={"user_id": "r1", "pin": "482915"}, headers=shop.staff())
+    assert res.status_code == 200 and res.json()["name"] == "Youseline"
+
+
 def test_pin_needs_a_person(shop):
     assert shop.client.post("/api/intake/pins", json={"pin": "482915"}, headers=shop.staff()).status_code == 400
     ghost = shop.client.post("/api/intake/pins", json={"user_id": "nobody", "pin": "482915"}, headers=shop.staff())
