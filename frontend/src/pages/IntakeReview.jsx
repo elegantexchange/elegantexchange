@@ -308,7 +308,7 @@ export default function IntakeReview() {
     <div className="px-4 sm:px-6 md:px-10 py-6 md:py-8 space-y-4 min-w-0 max-w-6xl">
       <Link to="/inventory" className="inline-block text-[13px] font-medium text-[var(--ee-magenta)] hover:underline">← Inventory</Link>
       <PageHeader
-        title="Intake review"
+        title="From the floor"
         testid="intake-review-title"
         subtitle={rows ? `${rows.length} waiting` : "Loading…"}
         actions={<Button variant="outline" onClick={load}>Refresh</Button>}

@@ -1,4 +1,4 @@
-/** On Inventory, admins only: the way into intake review and team PINs. */
+/** On Inventory, admins only: the way into From the floor (review) and team PINs. */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ClipboardCheck } from "lucide-react";
