@@ -232,6 +232,45 @@ def test_flags_for_old_and_repeated_pieces(shop):
     assert "possible_duplicate" in row["flags"] and row["duplicate_of"] == "2001-01"
 
 
+def approve_all(shop, **changes):
+    intern = shop.intern()
+    shop.save(intern, **changes)
+    shop.save(intern, **changes)
+    for row in shop.waiting():
+        shop.client.post(f"/api/intake/review/{row['id']}/approve", headers=shop.staff())
+
+
+def test_a_duplicate_is_kept_and_both_pieces_are_marked(shop):
+    shop.make_pin()
+    approve_all(shop)
+    first, second = sorted(shop.stock(), key=lambda i: i["item_id"])
+    assert (first["duplicate_of"], second["duplicate_of"]) == ("2001-02", "2001-01")
+    assert all("possible_duplicate" in i["import_flags"] and i["needs_review"] for i in (first, second))
+
+
+def test_deleting_one_unmarks_the_other(shop):
+    shop.make_pin()
+    approve_all(shop)
+    assert shop.client.delete("/api/inventory/2001-02", headers=shop.staff()).status_code == 200
+    [left] = shop.stock()
+    assert left["import_flags"] == [] and not left["needs_review"] and left["duplicate_of"] is None
+
+
+def test_keeping_both_unmarks_both(shop):
+    shop.make_pin()
+    approve_all(shop)
+    shop.client.patch("/api/inventory/2001-01", json={"import_flags": []}, headers=shop.staff())
+    assert all(i["import_flags"] == [] for i in shop.stock())
+
+
+@pytest.mark.parametrize("payout_status, code", [("Pending", 200), ("Paid", 400)])
+def test_an_old_duplicate_can_be_deleted_unless_it_was_paid(shop, payout_status, code):
+    shop.make_pin()
+    approve_all(shop)
+    shop.run(shop.db.sales.insert_one, {"item_id": "2001-01", "source": "expired_floor", "payout_status": payout_status})
+    assert shop.client.delete("/api/inventory/2001-01", headers=shop.staff()).status_code == code
+
+
 def test_rejected_items_never_reach_inventory(shop):
     shop.make_pin()
     shop.save(shop.intern())

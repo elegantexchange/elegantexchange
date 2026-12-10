@@ -24,7 +24,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Camera, Flag, Home, LayoutGrid, List, Pencil, Plus, Printer, Rows3, Search, SlidersHorizontal, Trash2, Upload, X } from "lucide-react";
+import { Camera, Copy, Flag, Home, LayoutGrid, List, Pencil, Plus, Printer, Rows3, Search, SlidersHorizontal, Trash2, Upload, X } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -96,6 +96,7 @@ function ownerLabel(i) {
 }
 
 const FLAG_LABELS = {
+  possible_duplicate: "Possible duplicate",
   missing_description: "Missing description",
   missing_category: "Missing category",
   unknown_category: "Unknown category",
@@ -223,8 +224,30 @@ function attentionReasons(i, today) {
   return reasons;
 }
 
+const isDuplicate = (i) => (i.import_flags || []).includes("possible_duplicate");
+
+/** Marks both halves of a possible duplicate wherever a piece is listed. */
+function DuplicateMark({ item, size = 11 }) {
+  if (!isDuplicate(item)) return null;
+  const label = `Possible duplicate of ${item.duplicate_of || "another piece"}`;
+  return (
+    <span title={label} aria-label={label} role="img" className="shrink-0 inline-flex text-amber-700">
+      <Copy size={size} />
+    </span>
+  );
+}
+
 function toneFor(i, today) {
   const flags = i.import_flags || [];
+  if (isDuplicate(i) && flags.length === 1) {
+    return {
+      ...TONES.review,
+      label: "Duplicate",
+      reasons: [
+        `Looks like the same piece as ${i.duplicate_of || "another one"}. Delete whichever is extra, or tap Not a duplicate.`,
+      ],
+    };
+  }
   if (i.needs_review || flags.length > 0) {
     return {
       ...TONES.review,
@@ -1564,12 +1587,38 @@ export default function Inventory() {
     }
   };
 
+  /** Drop the duplicate mark from this piece and its partner. */
+  const keepBoth = async (item) => {
+    const flags = (item.import_flags || []).filter((f) => f !== "possible_duplicate");
+    try {
+      await api.patch(`/inventory/${item.item_id}`, { import_flags: flags });
+      setItems((prev) =>
+        prev.map((i) => {
+          if (i.item_id !== item.item_id && i.duplicate_of !== item.item_id) return i;
+          const rest = (i.import_flags || []).filter((f) => f !== "possible_duplicate");
+          return { ...i, import_flags: rest, needs_review: rest.length > 0, duplicate_of: null };
+        })
+      );
+      toast.success("Keeping both");
+    } catch (e) {
+      toast.error(formatApiError(e.response?.data?.detail) || e.message);
+    }
+  };
+
   const deleteItem = async (item) => {
     if (!canDelete || !item) return;
     setDeleteBusy(true);
     try {
       await api.delete(`/inventory/${item.item_id}`);
-      setItems((prev) => prev.filter((i) => i.item_id !== item.item_id));
+      setItems((prev) =>
+        prev
+          .filter((i) => i.item_id !== item.item_id)
+          .map((i) => {
+            if (i.duplicate_of !== item.item_id) return i;
+            const rest = (i.import_flags || []).filter((f) => f !== "possible_duplicate");
+            return { ...i, import_flags: rest, needs_review: rest.length > 0, duplicate_of: null };
+          })
+      );
       setDeleteConfirmOpen(false);
       toast.success("Item deleted");
     } catch (e) {
@@ -1948,7 +1997,8 @@ export default function Inventory() {
                           <span className="font-semibold text-[13px] truncate">
                             {i.description}
                           </span>
-                          {flags.length > 0 && (
+                          <DuplicateMark item={i} />
+                          {flags.length > 0 && !isDuplicate(i) && (
                             <Flag size={10} className="text-amber-700 shrink-0" />
                           )}
                         </div>
@@ -2050,8 +2100,9 @@ export default function Inventory() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-semibold text-[13px] truncate">
-                            {i.description}
+                          <div className="font-semibold text-[13px] flex items-center gap-1.5 min-w-0">
+                            <span className="truncate">{i.description}</span>
+                            <DuplicateMark item={i} />
                           </div>
                           <div className="text-[11px] text-neutral-500 truncate mt-0.5">
                             {i.item_id}
@@ -2137,8 +2188,11 @@ export default function Inventory() {
                           onCheckedChange={() => toggle(i.item_id)}
                         />
                       </td>
-                      <td className="px-3 py-2.5 font-medium max-w-[200px] truncate">
-                        {i.description}
+                      <td className="px-3 py-2.5 font-medium max-w-[200px]">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">{i.description}</span>
+                          <DuplicateMark item={i} />
+                        </div>
                       </td>
                       <td className="px-3 py-2.5 tabular-nums text-neutral-500">
                         {i.item_id}
@@ -2311,7 +2365,7 @@ export default function Inventory() {
                 ))}
               </div>
 
-              <div className="mt-8 flex flex-wrap gap-2 md:flex-nowrap md:items-center">
+              <div className={`mt-8 flex flex-wrap gap-2 md:items-center ${isDuplicate(focused) ? "" : "md:flex-nowrap"}`}>
                 <Button
                   type="button"
                   data-testid="inventory-edit-btn"
@@ -2346,6 +2400,17 @@ export default function Inventory() {
                 >
                   View consignor
                 </Button>
+                {canDelete && isDuplicate(focused) ? (
+                  <Button
+                    type="button"
+                    data-testid="inventory-not-duplicate-btn"
+                    variant="outline"
+                    className="ee-btn-label rounded-[8px] whitespace-nowrap shrink-0 md:px-2.5"
+                    onClick={() => keepBoth(focused)}
+                  >
+                    Not a duplicate
+                  </Button>
+                ) : null}
                 {canDelete ? (
                   <Button
                     type="button"

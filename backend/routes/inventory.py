@@ -20,6 +20,7 @@ from auth import get_current_user, normalize_role, require_roles
 from id_gen import next_item_id
 from boutique_settings import current_consignor_split_pct
 from categorize import capitalize_description, infer_category
+from duplicates import DUPLICATE_FLAG, clear_duplicate_mark
 from floor_operator import operator_from_request
 from house_stock import (
     HOUSE_CONSIGNOR_ID,
@@ -841,6 +842,8 @@ async def update_item(
         updates["media"] = _normalize_media(updates["media"])
     if "import_flags" in updates:
         updates["needs_review"] = bool(updates["import_flags"])
+        if DUPLICATE_FLAG not in updates["import_flags"]:
+            await clear_duplicate_mark(db, item_id)
     existing = await db.inventory.find_one({"item_id": item_id}, {"_id": 0})
     if not existing:
         raise HTTPException(status_code=404, detail="Not found")
@@ -860,10 +863,19 @@ async def delete_item(
     _u: dict = Depends(require_roles("admin", "manager")),
 ):
     db = request.app.state.db
-    sale = await db.sales.find_one({"item_id": item_id})
-    if sale:
+    item = await db.inventory.find_one({"item_id": item_id}, {"_id": 0})
+    sales = await db.sales.find({"item_id": item_id}, {"_id": 0}).to_list(50)
+    # An old piece that was never sold still has the automatic "owed" row. If it
+    # is a duplicate, that row goes with it; a real or paid sale still blocks.
+    only_automatic = bool(sales) and all(
+        s.get("source") == "expired_floor" and s.get("payout_status") == "Pending" for s in sales
+    )
+    if sales and not (only_automatic and DUPLICATE_FLAG in ((item or {}).get("import_flags") or [])):
         raise HTTPException(status_code=400, detail="Cannot delete item with sales")
+    if sales:
+        await cancel_pending_sales_for_items(db, [item_id])
     await db.inventory.delete_one({"item_id": item_id})
+    await clear_duplicate_mark(db, item_id)
     return {"ok": True}
 
 

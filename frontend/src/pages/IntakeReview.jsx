@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
+import { Copy } from "lucide-react";
 
 const card = "rounded-[11px] border border-[var(--ee-sidebar-border)] bg-white p-4 space-y-2.5";
 const small = "text-[10px] tracking-[0.16em] uppercase font-semibold text-neutral-500";
@@ -16,7 +17,7 @@ const primary = "ee-btn-label bg-[var(--ee-magenta)] hover:bg-[#6f1655] text-whi
 const FLAG_TEXT = {
   no_consignor: () => "No consignor has this ID. Edit it before approving.",
   over_60_days: () => "Tag date is 60 or more days old. Approving it will show it as owed to the consignor.",
-  possible_duplicate: (row) => `Possible duplicate of ${row.duplicate_of}, already in inventory.`,
+  possible_duplicate: (row) => `Duplicate of ${row.duplicate_of}, already in inventory. Approving keeps both and marks them.`,
   entered_twice: () => "Looks like this one was entered twice.",
 };
 
@@ -117,7 +118,10 @@ function ReviewCard({ row, onChanged }) {
       </div>
       {row.notes ? <div className="text-[12px] text-neutral-600 break-words">Note: {row.notes}</div> : null}
       {row.flags.map((flag) => (
-        <div key={flag} className="rounded-md bg-[var(--ee-warning-bg)] px-3 py-2 text-[12px]">{FLAG_TEXT[flag]?.(row) || flag}</div>
+        <div key={flag} className="rounded-md bg-[var(--ee-warning-bg)] px-3 py-2 text-[12px] flex items-start gap-2">
+          {flag === "possible_duplicate" || flag === "entered_twice" ? <Copy size={13} className="mt-0.5 shrink-0 text-amber-700" /> : null}
+          <span>{FLAG_TEXT[flag]?.(row) || flag}</span>
+        </div>
       ))}
 
       {mode === "edit" ? (

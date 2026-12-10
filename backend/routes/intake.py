@@ -28,6 +28,7 @@ from auth import (
 )
 from boutique_settings import shop_today
 from categorize import CATEGORIES
+from duplicates import DUPLICATE_FLAG
 from house_stock import HOUSE_CONSIGNOR_ID, HOUSE_DISPLAY_NAME, is_house_consignor, is_house_consignor_id
 from models import InventoryItemCreate
 from routes.inventory import CONDITIONS, insert_inventory_item
@@ -249,6 +250,33 @@ def _looks_same(entry: dict, other: dict) -> bool:
     return True
 
 
+async def _already_in_stock(db, entry: dict, house: bool) -> dict | None:
+    cid = entry["consignor_id"]
+    stock = await db.inventory.find(
+        {
+            "consignor_id": {"$in": [cid, HOUSE_CONSIGNOR_ID]} if house else cid,
+            "status": {"$in": ["Active", "Expired"]},
+            "intake_id": {"$ne": entry["id"]},
+        },
+        {"_id": 0, "media": 0},
+    ).to_list(2000)
+    return next((i for i in stock if _looks_same(entry, i)), None)
+
+
+async def _mark_duplicates(db, new: dict, old: dict) -> None:
+    """Keep both pieces and mark each, so an admin can decide which to delete."""
+    for item, other in ((new, old), (old, new)):
+        flags = [f for f in item.get("import_flags") or [] if f != DUPLICATE_FLAG]
+        await db.inventory.update_one(
+            {"item_id": item["item_id"]},
+            {"$set": {
+                "import_flags": [*flags, DUPLICATE_FLAG],
+                "needs_review": True,
+                "duplicate_of": other["item_id"],
+            }},
+        )
+
+
 async def _review_view(db, entry: dict, waiting: list[dict]) -> dict:
     cid = entry["consignor_id"]
     consignor = await _find_consignor(db, cid)
@@ -259,11 +287,7 @@ async def _review_view(db, entry: dict, waiting: list[dict]) -> dict:
     age = (shop_today() - date.fromisoformat(entry["tag_date"])).days
     if not house and age >= CONSIGNMENT_DAYS:
         flags.append("over_60_days")
-    stock_cid = {"$in": [cid, HOUSE_CONSIGNOR_ID]} if house else cid
-    stock = await db.inventory.find(
-        {"consignor_id": stock_cid, "status": {"$in": ["Active", "Expired"]}}, {"_id": 0, "media": 0}
-    ).to_list(2000)
-    match = next((i for i in stock if _looks_same(entry, i)), None)
+    match = await _already_in_stock(db, entry, house)
     if match:
         flags.append("possible_duplicate")
     elif any(o["id"] != entry["id"] and o["consignor_id"] == cid and _looks_same(entry, o) for o in waiting):
@@ -387,7 +411,10 @@ async def approve(entry_id: str, request: Request, user: dict = Depends(admin_on
     try:
         item = await db.inventory.find_one({"intake_id": entry_id}, {"_id": 0})
         if not item:
+            match = await _already_in_stock(db, entry, is_house_consignor_id(entry["consignor_id"]))
             item = await _add_to_inventory(db, entry, user)
+            if match:
+                await _mark_duplicates(db, item, match)
     except Exception:
         await db.intake_items.update_one({"id": entry_id}, {"$set": {"status": "pending"}})
         raise
