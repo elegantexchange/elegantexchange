@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 
 const card = "rounded-[11px] border border-[var(--ee-sidebar-border)] bg-white p-4 space-y-2.5";
 const small = "text-[10px] tracking-[0.16em] uppercase font-semibold text-neutral-500";
@@ -203,19 +203,28 @@ function PinRow({ name, record, onAdd, onChanged }) {
       </div>
       {pin === null ? (
         <Button variant="outline" onClick={() => setPin("")}>{record ? "New PIN" : "Set PIN"}</Button>
-      ) : null}
+      ) : (
+        <form className="flex items-center gap-1.5" onSubmit={save}>
+          <Input
+            autoFocus className="w-[104px] h-9 text-center tracking-[0.2em] placeholder:tracking-normal" inputMode="numeric" maxLength={6} autoComplete="off"
+            placeholder="PIN" aria-label={`PIN for ${name}`} value={pin}
+            onChange={(e) => setPin(digits(e.target.value))}
+            onKeyDown={(e) => e.key === "Escape" && setPin(null)}
+            onBlur={(e) => !pin && !e.currentTarget.form.contains(e.relatedTarget) && setPin(null)}
+          />
+          <button
+            type="submit" aria-label="Save" title="Save" disabled={pin.length !== 6}
+            className="h-9 w-9 shrink-0 inline-flex items-center justify-center rounded-md bg-[var(--ee-magenta)] text-white hover:bg-[#6f1655] disabled:bg-neutral-200 disabled:text-neutral-400 transition-colors"
+          >
+            <Check className="h-4 w-4" strokeWidth={2.5} />
+          </button>
+        </form>
+      )}
       {record ? (
         <Switch
           checked={record.active} aria-label={`${name} can sign in`}
           onCheckedChange={(active) => update({ active }, active ? "Switched on" : "Switched off and signed out")}
         />
-      ) : null}
-      {pin !== null ? (
-        <form className="w-full flex items-center justify-end gap-2" onSubmit={save}>
-          <Input autoFocus className="w-[110px]" inputMode="numeric" maxLength={6} autoComplete="off" placeholder="6 digits" aria-label={`PIN for ${name}`} value={pin} onChange={(e) => setPin(digits(e.target.value))} />
-          <Button type="submit" disabled={pin.length !== 6} className={primary}>Save</Button>
-          <Button type="button" variant="ghost" onClick={() => setPin(null)}>Cancel</Button>
-        </form>
       ) : null}
     </li>
   );
