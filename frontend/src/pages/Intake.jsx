@@ -123,11 +123,11 @@ function Calendar({ value, onPick }) {
 }
 
 // The end screen has its own large logo, so it turns the top one off.
-function Shell({ children, right, mark = true }) {
+function Shell({ children, right }) {
   return (
     <main className="ik">
       <div className="ik-top">
-        {mark ? <img className="ik-mark" src={WORDMARK_URL} alt="Elegant Exchange" /> : null}
+        <img className="ik-mark" src={WORDMARK_URL} alt="Elegant Exchange" />
         {right}
       </div>
       {children}
@@ -316,15 +316,11 @@ export default function Intake() {
 
   if (screen === "end") {
     return (
-      <Shell mark={false}>
-        <div className="ik-body">
-          <div className="ik-mid">
-            <img className="ik-logo" src={WORDMARK_URL} alt="Elegant Exchange" />
-            <div className="ik-rule" />
-            <div className="ik-title">Thank you for today.</div>
-          </div>
-        </div>
-      </Shell>
+      <main className="ik ik-done">
+        <img className="ik-logo" src={WORDMARK_URL} alt="Elegant Exchange" />
+        <div className="ik-rule" />
+        <div className="ik-title">Thank you for today.</div>
+      </main>
     );
   }
 

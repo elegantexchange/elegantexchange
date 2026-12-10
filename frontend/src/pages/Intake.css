@@ -74,3 +74,6 @@
 .ik-check path + path { animation-delay: 0.45s; }
 @keyframes ik-draw { from { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .ik-check path, .ik-bar i { animation: none; transition: none; } }
+
+/* End of shift: centred on the whole screen, with no top bar pushing it down. */
+.ik.ik-done { align-items: center; justify-content: center; gap: 12px; text-align: center; padding: env(safe-area-inset-top) 20px env(safe-area-inset-bottom); box-sizing: border-box; }
