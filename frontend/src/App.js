@@ -92,7 +92,7 @@ function App() {
               element={<OnboardingRoute preview />}
             />
             {/* Interns, signed in by PIN only — no staff chrome */}
-            <Route path="/intake" element={<Intake />} />
+            <Route path="/floor" element={<Intake />} />
             <Route path="/print/tags" element={<TagPrint />} />
             <Route path="/print/tags/thermal" element={<TagPrintThermal />} />
             {/* Client iPad Typeform — outside staff chrome / welcome splash */}

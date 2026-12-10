@@ -229,7 +229,7 @@ function Pins() {
     <section className={card} aria-labelledby="intake-pins">
       <h2 id="intake-pins" className="ee-section-header text-lg">Intern PINs</h2>
       <p className="text-[12px] text-neutral-500">
-        Interns sign in at <span className="break-all">{window.location.origin}/intake</span>. A PIN only lets them add items.
+        Interns sign in at <span className="break-all">{window.location.origin}/floor</span>. A PIN only lets them add items.
       </p>
       <ul className="divide-y divide-[var(--ee-sidebar-border)]">
         {pins.map((p) => <PinRow key={p.id} record={p} onChanged={load} />)}
