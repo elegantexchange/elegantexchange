@@ -23,6 +23,12 @@ const blankForm = () => ({
   styleOther: "", colorOther: "", patternOther: "", sizeOther: "",
 });
 
+const pieceName = (f) => {
+  const pattern = val(f, "pattern");
+  return [val(f, "color"), pattern === "Solid" ? "" : pattern.toLowerCase(), (val(f, "style") || f.styleOther || f.category).toLowerCase()]
+    .filter(Boolean).join(" ");
+};
+
 /** A choice, or what was typed after tapping "Other". */
 const val = (f, key) => (f[key] === "Other" ? f[`${key}Other`].trim() : f[key]);
 
@@ -122,10 +128,11 @@ function Calendar({ value, onPick }) {
 }
 
 // The end screen has its own large logo, so it turns the top one off.
-function Shell({ children, right, wide }) {
+function Shell({ children, left, right, wide }) {
   return (
     <main className={`ik ${wide ? "ik-wide" : ""}`}>
       <div className="ik-top">
+        {left}
         <img className="ik-mark" src={WORDMARK_URL} alt="Elegant Exchange" />
         {right}
       </div>
@@ -134,25 +141,24 @@ function Shell({ children, right, wide }) {
   );
 }
 
-// Tablet and desktop only (hidden on phones): the tag as it fills in.
-function TagPreview({ form, left }) {
-  const pattern = val(form, "pattern");
-  const name = [val(form, "color"), pattern === "Solid" ? "" : pattern.toLowerCase(), (val(form, "style") || form.styleOther || form.category).toLowerCase()]
-    .filter(Boolean).join(" ");
-  const detail = [val(form, "size") && `Size ${val(form, "size")}`, form.brand].filter(Boolean).join(" · ");
+// Tablet and desktop only (hidden on phones): what this person has logged so far.
+// Built from what they typed on this screen; nothing is read back from the server.
+function ShiftLog({ form, log }) {
+  const now = pieceName(form);
   return (
-    <aside className="ik-side" aria-label="Tag so far">
-      <div className="ik-lab">This tag</div>
-      <div className="ik-tag">
-        <i className="ik-hole" />
-        <div className="ik-tag-1">{name || "Nothing yet"}</div>
-        <div className="ik-tag-2">{detail || "\u00a0"}</div>
-        <div className="ik-tag-3">{form.price ? `$${form.price}` : "$\u2014"}</div>
-      </div>
-      <div className="ik-lines">
-        <div>Consignor ID<b>{form.id || "\u2014"}</b></div>
-        <div>Date on tag<b>{form.date ? shortDate(form.date) : "\u2014"}</b></div>
-        <div>Left to fill in<b>{left}</b></div>
+    <aside className="ik-side" aria-label="This shift">
+      <div className="ik-lab">This shift</div>
+      <div className="ik-log">
+        <div className="ik-log-row is-now">
+          <span>{now || "New piece"}<small>{[form.id, val(form, "size"), form.price && `$${form.price}`].filter(Boolean).join(" · ") || "\u00a0"}</small></span>
+          <em>Now</em>
+        </div>
+        {log.map((r) => (
+          <div className="ik-log-row" key={r.ref}>
+            <span>{r.name}<small>{[r.id, r.size, `$${r.price}`].filter(Boolean).join(" · ")}</small></span>
+            <em>Saved</em>
+          </div>
+        ))}
       </div>
     </aside>
   );
@@ -214,6 +220,7 @@ export default function Intake() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [log, setLog] = useState([]);
   // Set after "Next piece": a different consignor means a different tag date.
   const carriedId = useRef("");
   const openRow = useRef(null);
@@ -252,6 +259,7 @@ export default function Intake() {
   }, []);
 
   const endShift = () => {
+    setLog([]);
     setToken("");
     setNotice("");
     reset();
@@ -308,6 +316,7 @@ export default function Intake() {
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
+      setLog((l) => [{ ref: form.ref, name: pieceName(form) || form.category, id: form.id, size: val(form, "size"), price: form.price }, ...l].slice(0, 100));
       setScreen("saved");
     } catch (e) {
       if (e?.response?.status === 401) {
@@ -346,6 +355,12 @@ export default function Intake() {
     );
   }
 
+  const count = (
+    <span className="ik-cnt" data-testid="intake-count">
+      <b>{log.length}</b><span className="ik-cnt-w"> {log.length === 1 ? "piece" : "pieces"}</span> this shift
+    </span>
+  );
+
   if (screen === "end") {
     return (
       <main className="ik ik-done">
@@ -364,7 +379,7 @@ export default function Intake() {
       ["Consignor ID", form.id],
     ];
     return (
-      <Shell>
+      <Shell left={count}>
         <div className="ik-body">
           <div className="ik-mid" data-testid="intake-saved">
             <svg className="ik-check" viewBox="0 0 80 80" aria-hidden="true">
@@ -516,10 +531,10 @@ export default function Intake() {
   );
 
   return (
-    <Shell wide right={<button type="button" className="ik-end" onClick={endShift}>End shift</button>}>
+    <Shell wide left={count} right={<button type="button" className="ik-end" onClick={endShift}>End shift</button>}>
       <div className="ik-bar"><i style={{ width: `${((REQUIRED.length - missing.length) / REQUIRED.length) * 100}%` }} /></div>
       <div className="ik-split">
-        <TagPreview form={form} left={missing.length} />
+        <ShiftLog form={form} log={log} />
         <div className="ik-body">
           {group("From the tag", FIELDS.slice(0, 2))}
           {group("The piece", FIELDS.slice(2))}
