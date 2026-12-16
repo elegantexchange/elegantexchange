@@ -60,7 +60,7 @@ function nextOpen(f, key) {
 
 function Choices({ value, options, onPick, columns = 3, label }) {
   return (
-    <div className="ik-grid" role="group" aria-label={label} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+    <div className="ik-grid" role="group" aria-label={label} style={{ "--cols": columns }}>
       {options.map((o) => (
         <button key={o} type="button" aria-pressed={value === o} className={`ik-opt ${value === o ? "is-on" : ""}`} onClick={() => onPick(o)}>
           {o}
@@ -122,15 +122,39 @@ function Calendar({ value, onPick }) {
 }
 
 // The end screen has its own large logo, so it turns the top one off.
-function Shell({ children, right }) {
+function Shell({ children, right, wide }) {
   return (
-    <main className="ik">
+    <main className={`ik ${wide ? "ik-wide" : ""}`}>
       <div className="ik-top">
         <img className="ik-mark" src={WORDMARK_URL} alt="Elegant Exchange" />
         {right}
       </div>
       {children}
     </main>
+  );
+}
+
+// Tablet and desktop only (hidden on phones): the tag as it fills in.
+function TagPreview({ form, left }) {
+  const pattern = val(form, "pattern");
+  const name = [val(form, "color"), pattern === "Solid" ? "" : pattern.toLowerCase(), (val(form, "style") || form.styleOther || form.category).toLowerCase()]
+    .filter(Boolean).join(" ");
+  const detail = [val(form, "size") && `Size ${val(form, "size")}`, form.brand].filter(Boolean).join(" · ");
+  return (
+    <aside className="ik-side" aria-label="Tag so far">
+      <div className="ik-lab">This tag</div>
+      <div className="ik-tag">
+        <i className="ik-hole" />
+        <div className="ik-tag-1">{name || "Nothing yet"}</div>
+        <div className="ik-tag-2">{detail || "\u00a0"}</div>
+        <div className="ik-tag-3">{form.price ? `$${form.price}` : "$\u2014"}</div>
+      </div>
+      <div className="ik-lines">
+        <div>Consignor ID<b>{form.id || "\u2014"}</b></div>
+        <div>Date on tag<b>{form.date ? shortDate(form.date) : "\u2014"}</b></div>
+        <div>Left to fill in<b>{left}</b></div>
+      </div>
+    </aside>
   );
 }
 
@@ -196,6 +220,16 @@ export default function Intake() {
 
   useEffect(() => {
     document.title = "Intake · Elegant Exchange";
+    // Lets the notch and home-bar padding work on this page only, and paints
+    // the page background edge to edge on wide screens.
+    const meta = document.querySelector('meta[name="viewport"]');
+    const prev = meta ? meta.getAttribute("content") : null;
+    if (meta && prev && !prev.includes("viewport-fit")) meta.setAttribute("content", `${prev}, viewport-fit=cover`);
+    document.documentElement.classList.add("ik-on");
+    return () => {
+      if (meta && prev) meta.setAttribute("content", prev);
+      document.documentElement.classList.remove("ik-on");
+    };
   }, []);
 
   useEffect(() => {
@@ -482,11 +516,14 @@ export default function Intake() {
   );
 
   return (
-    <Shell right={<button type="button" className="ik-end" onClick={endShift}>End shift</button>}>
+    <Shell wide right={<button type="button" className="ik-end" onClick={endShift}>End shift</button>}>
       <div className="ik-bar"><i style={{ width: `${((REQUIRED.length - missing.length) / REQUIRED.length) * 100}%` }} /></div>
-      <div className="ik-body">
-        {group("From the tag", FIELDS.slice(0, 2))}
-        {group("The piece", FIELDS.slice(2))}
+      <div className="ik-split">
+        <TagPreview form={form} left={missing.length} />
+        <div className="ik-body">
+          {group("From the tag", FIELDS.slice(0, 2))}
+          {group("The piece", FIELDS.slice(2))}
+        </div>
       </div>
       <div className="ik-foot">
         {error ? <div className="ik-error" role="alert">{error}</div> : null}
