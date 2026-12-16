@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isBackendConfigured } from "@/lib/api";
 import { WORDMARK_URL, CONDITIONS } from "@/lib/brand";
 import {
-  BRANDS, COMMON_PATTERNS, MONTHS, PATTERNS, RACKS, STYLES, TAG_COLORS,
+  BRANDS, COMMON_PATTERNS, MONTHS, PATTERNS, STYLES, TAG_COLORS,
   intakeApi, intakeError, newRef, shortDate, tagSizes, toIso,
 } from "@/lib/intake";
 import "@/pages/Intake.css";
@@ -18,9 +18,9 @@ const PRICE_RE = /^\d{0,5}(\.\d{0,2})?$/;
 
 const blankForm = () => ({
   ref: newRef(),
-  id: "", date: "", rack: "", category: "", style: "", color: "", pattern: "",
+  id: "", date: "", category: "", style: "", color: "", pattern: "",
   size: "", brand: "", condition: "", price: "", notes: "",
-  rackOther: "", styleOther: "", colorOther: "", patternOther: "", sizeOther: "",
+  styleOther: "", colorOther: "", patternOther: "", sizeOther: "",
 });
 
 /** A choice, or what was typed after tapping "Other". */
@@ -32,7 +32,6 @@ const itemLabel = (f) =>
 const FIELDS = [
   { key: "id", title: "Consignor ID", required: true, show: (f) => f.id, done: (f) => f.id.length === 4 },
   { key: "date", title: "Date on tag", required: true, show: (f) => shortDate(f.date), done: (f) => !!f.date },
-  { key: "rack", title: "Rack", show: (f) => val(f, "rack"), done: (f) => !!val(f, "rack") },
   {
     key: "item", title: "Item", required: true, show: itemLabel,
     done: (f) => !!f.category && (f.category === "Other" ? !!f.styleOther.trim() : !!val(f, "style")),
@@ -263,7 +262,6 @@ export default function Intake() {
           client_ref: form.ref,
           consignor_id: form.id,
           tag_date: form.date,
-          rack: val(form, "rack"),
           category: form.category,
           style: form.category === "Other" ? form.styleOther.trim() : val(form, "style"),
           color: val(form, "color"),
@@ -292,9 +290,9 @@ export default function Intake() {
   };
 
   const nextPiece = () => {
-    const { id, date, rack, rackOther } = form;
+    const { id, date } = form;
     carriedId.current = id;
-    setForm({ ...blankForm(), id, date, rack, rackOther });
+    setForm({ ...blankForm(), id, date });
     setColorQuery("");
     setMorePatterns(false);
     setOpen("item");
@@ -376,12 +374,6 @@ export default function Intake() {
       />
     ),
     date: () => <Calendar value={form.date} onPick={(date) => pick({ date }, "date")} />,
-    rack: () => (
-      <>
-        <Choices label="Rack" columns={4} value={form.rack} options={RACKS} onPick={(rack) => pick({ rack }, "rack", rack !== "Other")} />
-        {typedField("rack", "Type the rack number", { inputMode: "numeric", maxLength: 20 })}
-      </>
-    ),
     item: () => (
       <>
         <Choices
