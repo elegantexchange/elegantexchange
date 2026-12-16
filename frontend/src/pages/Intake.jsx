@@ -485,8 +485,8 @@ export default function Intake() {
     <Shell right={<button type="button" className="ik-end" onClick={endShift}>End shift</button>}>
       <div className="ik-bar"><i style={{ width: `${((REQUIRED.length - missing.length) / REQUIRED.length) * 100}%` }} /></div>
       <div className="ik-body">
-        {group("From the tag", FIELDS.slice(0, 3))}
-        {group("The piece", FIELDS.slice(3))}
+        {group("From the tag", FIELDS.slice(0, 2))}
+        {group("The piece", FIELDS.slice(2))}
       </div>
       <div className="ik-foot">
         {error ? <div className="ik-error" role="alert">{error}</div> : null}
