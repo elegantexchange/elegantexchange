@@ -11,6 +11,7 @@ import { needsOnboarding } from "@/lib/auth";
 import ProductTour from "@/components/ProductTour";
 import WelcomeSplash from "@/components/WelcomeSplash";
 import OperatorRollCall from "@/components/OperatorRollCall";
+import ShareFeedback from "@/components/ShareFeedback";
 import {
   needsOperatorPick,
   readOperator,
@@ -95,6 +96,7 @@ export default function Layout() {
     <ShellProvider>
       <TourProvider>
         <ShellChrome />
+        <ShareFeedback />
       </TourProvider>
     </ShellProvider>
   );
